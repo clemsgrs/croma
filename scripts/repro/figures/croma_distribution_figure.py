@@ -1,7 +1,8 @@
-"""Per-sample CRoMa ridgelines for the tail analysis.
+"""Per-sample CRoMa ridgelines, beside their F(0) and LTM_10 panels, for the tail analysis.
 
-One figure per benchmark. Each tile figure draws the full encoder roster plus the natural-image
-control; the slide-level PANDA figure draws its whole-slide encoders and no control:
+One figure per benchmark, drawn to be placed at the full text width. Each tile figure draws
+the full encoder roster plus the natural-image control; the slide-level PANDA figure draws
+its whole-slide encoders and no control:
 
   <camelyon>/studies/plots/pdf/croma_distribution.pdf   fig:croma-distribution        (main text)
   <tcga-4x4>/studies/plots/pdf/croma_distribution.pdf   fig:croma-distribution-tcga4x4 (supp)

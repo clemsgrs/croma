@@ -71,9 +71,10 @@ def _figure_tex(entry, caption: str) -> str:
         r"% \includegraphics below (\graphicspath reaches paper/figures/, not output/).",
         r"\begin{figure}[!htbp]",
         r"\centering",
-        # A ridgeline gains a row per encoder: cap its height too, so that it and its
-        # caption still fit the text block as the panel grows.
-        rf"\includegraphics[width=0.78\linewidth,height=0.85\textheight,keepaspectratio]"
+        # The figure is drawn to span the text block. It gains a row per encoder, so its
+        # height is capped too: a roster that outgrows the page shrinks to fit, caption
+        # included, rather than overflowing it.
+        rf"\includegraphics[width=\linewidth,height=0.85\textheight,keepaspectratio]"
         rf"{{{graphic}}}",
         caption,
         rf"\label{{{_fig_label(entry)}}}",
@@ -81,18 +82,43 @@ def _figure_tex(entry, caption: str) -> str:
     ]) + "\n"
 
 
+def _caption(title: str, roster: str, entry) -> str:
+    """Every distribution caption: its title, then what each panel encodes.
+
+    The panels are described by their encodings, never by what they show (ADR-0010). Panels
+    b and c draw the run's own F(0) and LTM_10, so the caption sends a reader who wants the
+    numbers to the results table that prints them.
+    """
+    return " ".join([
+        rf"\caption{{\textbf{{{title}}}",
+        rf"\textbf{{a}},~The ridges show kernel density estimates of per-sample \code{{CRoMa}} for {roster},",
+        r"ordered by median \code{CRoMa}. A tick marks each encoder's median.",
+        r"Red shows confounder-dominant margins ($\mcode{CRoMa}\le0$)",
+        r"and blue shows biology-dominant margins ($\mcode{CRoMa}>0$).",
+        r"\textbf{b},~$F(0)$ gives the percentage of samples with $\mcode{CRoMa}\le0$.",
+        r"The grey line marks 50\%, above which the median is non-positive.",
+        r"\textbf{c},~$\mcode{LTM}_{10}$, the mean of the lowest decile.",
+        rf"Values for \textbf{{b}} and \textbf{{c}} are reported in Table~\ref{{{entry.label}}}.",
+    ]) + "}"
+
+
+def _tile_roster(n_models: str) -> str:
+    """A tile panel's roster: every pathology encoder, then the grey natural-image control."""
+    return (
+        rf"the {n_models} pathology encoders and the natural-image control "
+        rf"({_code(CONTROL_MODEL)}, grey)"
+    )
+
+
 def build_figure(dist) -> str:
     """The main-text Camelyon ridgeline."""
     assert_control_is_the_control(dist)
 
-    caption = " ".join([
-        r"\caption{\textbf{Per-sample \code{CRoMa} distributions on Camelyon.}",
-        r"Ridgeline distributions for the \CamelyonRankedNModels{} pathology encoders and the",
-        rf"natural-image control ({_code(CONTROL_MODEL)}),",
-        r"ordered by median \code{CRoMa}. The dashed line denotes $\mcode{CRoMa}=0$, while",
-        r"shading denotes the confounder-dominant region ($\mcode{CRoMa}<0$).",
-    ]) + "}"
-
+    caption = _caption(
+        r"Per-sample \code{CRoMa} distributions on Camelyon.",
+        _tile_roster(r"\CamelyonRankedNModels{}"),
+        CAMELYON,
+    )
     return _figure_tex(CAMELYON, caption)
 
 
@@ -100,15 +126,11 @@ def build_supp_figure(entry, dist) -> str:
     """A supplementary ridgeline for TCGA-4x4 or Tolkach-ESCA."""
     assert_control_is_the_control(dist)
 
-    n_models = rf"\{entry.prefix}RankedNModels{{}}"
-    caption = " ".join([
-        rf"\caption{{\textbf{{Per-sample \code{{CRoMa}} distributions on {entry.short_name}.}}",
-        rf"Ridgeline distributions for {n_models} pathology encoders",
-        rf"and the natural-image control ({_code(CONTROL_MODEL)}), ordered by pooled median.",
-        r"The dashed line denotes $\mcode{CRoMa}=0$; shading denotes $\mcode{CRoMa}<0$.",
-        rf"Per-model $F(0)$ and $\mcode{{LTM}}_{{10}}$ are reported in Table~\ref{{{entry.label}}}.",
-    ]) + "}"
-
+    caption = _caption(
+        rf"Per-sample \code{{CRoMa}} distributions on {entry.short_name}.",
+        _tile_roster(rf"\{entry.prefix}RankedNModels{{}}"),
+        entry,
+    )
     return _figure_tex(entry, caption)
 
 
@@ -121,14 +143,11 @@ def build_panda_figure(dist) -> str:
     """The slide-level PANDA ridgeline (supp:panda)."""
     assert_no_natural_image_control(dist)
 
-    caption = " ".join([
-        r"\caption{\textbf{\code{CRoMa} distributions on PCaBiop.}",
-        r"Ridgeline distributions for the \PandaRankedNModels{}",
-        r"slide-level encoders on PCaBiop, ordered by pooled median. The dashed line denotes",
-        r"$\mcode{CRoMa}=0$; shading denotes $\mcode{CRoMa}<0$.",
-        rf"Per-model $F(0)$ and $\mcode{{LTM}}_{{10}}$ are reported in Table~\ref{{{PANDA.label}}}.",
-    ]) + "}"
-
+    caption = _caption(
+        r"\code{CRoMa} distributions on PCaBiop.",
+        r"the \PandaRankedNModels{} slide-level encoders",
+        PANDA,
+    )
     return _figure_tex(PANDA, caption)
 
 

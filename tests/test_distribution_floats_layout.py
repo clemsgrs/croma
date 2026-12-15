@@ -1,9 +1,9 @@
-"""The per-sample CRoMa ridgelines fit the page whatever the encoder count.
+"""The per-sample CRoMa distribution floats span the text block and fit the page.
 
-A ridgeline gains a row per encoder, so its PDF grows taller as the panel grows: on the
-27-encoder panel, drawn at a fixed width, the Camelyon and both supplementary ridgelines were
-taller than the text block. Every distribution float caps the graphic's height as well as
-its width, keeping its aspect ratio, so whichever bound binds first sizes it.
+Each figure is drawn to be placed at the full text width, where its type prints at its
+intended size. It also gains a row per encoder, so its PDF grows taller as the panel grows:
+every float caps the graphic's height as well as its width, keeping its aspect ratio, so a
+roster that outgrows the page shrinks to fit instead of overflowing it.
 """
 
 from __future__ import annotations
@@ -35,14 +35,30 @@ def _slide_roster() -> SimpleNamespace:
     return SimpleNamespace(models=[encoder], by_name={"Encoder": encoder})
 
 
-def test_every_ridgeline_is_bounded_in_height_and_keeps_its_aspect_ratio():
-    floats = [
+def _floats() -> list[str]:
+    return [
         gdf.build_figure(_tile_roster()),
         *(gdf.build_supp_figure(entry, _tile_roster()) for entry in SUPP_BENCHMARKS),
         gdf.build_panda_figure(_slide_roster()),
     ]
-    for tex in floats:
+
+
+def test_every_float_spans_the_text_width_and_is_bounded_in_height():
+    for tex in _floats():
         (options,) = [m["options"].split(",") for m in _GRAPHIC.finditer(tex)]
-        assert r"width=0.78\linewidth" in options
+        assert r"width=\linewidth" in options
         assert r"height=0.85\textheight" in options
         assert "keepaspectratio" in options
+
+
+def test_every_caption_describes_all_three_panels_and_cites_its_table():
+    """Each caption walks panels a, b and c, then sends the reader to the table of values.
+
+    Panels b and c draw the run's own F(0) and LTM_10; the caption names the encodings and
+    points at the results table that prints the numbers, never printing them itself.
+    """
+    entries = [gdf.CAMELYON, *SUPP_BENCHMARKS, gdf.PANDA]
+    for entry, tex in zip(entries, _floats()):
+        for panel in (r"\textbf{a},~", r"\textbf{b},~", r"\textbf{c},~"):
+            assert panel in tex
+        assert rf"Table~\ref{{{entry.label}}}" in tex

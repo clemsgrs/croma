@@ -4,8 +4,8 @@ For each tile cohort (Camelyon, TCGA-4x4) the encoder, the class x centre cell a
 are chosen by ``_sample_shortcut.montage_choice`` -- the evaluable pathology encoder at the
 panel's lower-median within-cell CRoMa AUROC, its cell with the most flipped tiles, and that
 cell's ``n`` lowest- and ``n`` highest-CRoMa tiles among those the balanced probe never got
-wrong. Each tile carries its CRoMa, whether the fully confounded probe flipped it, and its
-colour centre-confidence; a flipped tile is also framed.
+wrong. Each tile shows its CRoMa and whether the fully confounded probe flipped it.
+A frame highlights flipped tiles.
 
 The study is read through ``_sample_shortcut.load``, so a stale study cannot be drawn. The
 PDF carries no creation date, so a re-render of the same study is byte-for-byte identical.
@@ -41,10 +41,10 @@ FLIPPED_COLOR = "#b2182b"
 
 
 def tile_label(row: pd.Series) -> str:
-    """The two-line annotation under a tile: CRoMa, flip, colour centre-confidence."""
+    """The CRoMa margin and flip status printed under a tile."""
     croma = f"{float(row['croma_m5']):.2f}".replace("-", "−")
     flipped = "flipped" if bool(row["flipped"]) else "not flipped"
-    return f"CRoMa {croma}\n{flipped} · colour {float(row['colour_confidence']):.2f}"
+    return f"CRoMa {croma}\n{flipped}"
 
 
 def _read_tile(path: str):

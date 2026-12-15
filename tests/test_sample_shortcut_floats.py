@@ -2,7 +2,7 @@
 
 ``scripts/repro/_sample_shortcut.py`` reads ``output/studies/sample-shortcut/<cohort>/`` and
 refuses it unless every input the study recorded (records, per-sample metrics, embeddings,
-manifests, colour cache) still has the sha256 it was computed from.
+manifests) still has the sha256 it was computed from.
 ``generate_sample_shortcut_floats.py`` renders the tables, the montage float and the macros
 from it. These tests build a miniature study under a temporary root. They import
 ``scripts/repro``, so they are excluded from the source distribution.
@@ -36,7 +36,7 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _encoder_row(model, *, flipped, auroc, lo, hi, bio=0.6, purity=0.55, colour=True):
+def _encoder_row(model, *, flipped, auroc, lo, hi, bio=0.6, purity=0.55):
     lo = float("nan") if lo is None else lo
     hi = float("nan") if hi is None else hi
     row = {
@@ -55,16 +55,11 @@ def _encoder_row(model, *, flipped, auroc, lo, hi, bio=0.6, purity=0.55, colour=
         "diff_croma_bio": (auroc - bio, lo - bio, hi - bio),
         "diff_croma_purity": (auroc - purity, lo - purity, hi - purity),
     }
-    if colour:
-        estimates["auroc_colour"] = (0.52, 0.48, 0.56)
-        estimates["auroc_croma_given_colour"] = (auroc - 0.01, lo - 0.01, hi - 0.01)
     for key, (point, low, high) in estimates.items():
         if flipped < 10:
             low = high = float("nan")
         row.update({key: point, f"{key}_lo": low, f"{key}_hi": high})
     row.update({"rho_drop": -0.2, "rho_drop_given_margin0": -0.1})
-    if colour:
-        row["rho_croma_colour"] = -0.05
     return row
 
 
@@ -110,13 +105,12 @@ def _samples(models, images, cells=("normal | RUMC", "tumor | UMCU")):
                     "e0": 0.0 if i != 19 else 1.0,
                     "flipped": i in (1, 9, 10, 11),
                     "croma_m5": (i * 7 % 20) / 20 - 0.5,
-                    "colour_confidence": 0.5 + i / 100,
                 }
             )
     return pd.DataFrame(rows)
 
 
-def make_study(root: Path, cohort: str = "camelyon", panel=PANEL, colour: bool = True) -> Path:
+def make_study(root: Path, cohort: str = "camelyon", panel=PANEL) -> Path:
     """A miniature, internally consistent study of ``cohort`` under ``root``."""
     entry = by_benchmark(DATASETS[cohort]["benchmark"])
     metrics = root / entry.metrics_rel
@@ -132,7 +126,7 @@ def make_study(root: Path, cohort: str = "camelyon", panel=PANEL, colour: bool =
     study.mkdir(parents=True, exist_ok=True)
     encoders = pd.DataFrame(
         [
-            _encoder_row(m, flipped=f, auroc=a, lo=lo, hi=hi, colour=colour)
+            _encoder_row(m, flipped=f, auroc=a, lo=lo, hi=hi)
             for m, _croma, f, a, lo, hi in panel
         ]
     ).assign(cohort=cohort)
@@ -157,15 +151,6 @@ def make_study(root: Path, cohort: str = "camelyon", panel=PANEL, colour: bool =
         "outputs": {name: _sha(study / name) for name in ("encoders.csv", "samples.csv.gz")},
         "inputs": inputs,
     }
-    if colour:
-        info.update(
-            colour_balanced_accuracy=0.93,
-            colour_folds=5,
-            colour_seed=0,
-            tissue_od_threshold=0.3,
-            n_tissue_fallback=0,
-            colour_bins=5,
-        )
     (study / "cohort.json").write_text(json.dumps(info))
     return study
 
@@ -222,23 +207,6 @@ class TestSummary:
         assert summary["n_below_bio"] == 0
         assert summary["n_never_held_out"] == 100
 
-    def test_tile_cohorts_add_the_colour_summary(self, tmp_path):
-        make_study(tmp_path)
-
-        summary = basis.summary(basis.load("camelyon", tmp_path))
-
-        assert summary["colour_balanced_accuracy"] == pytest.approx(0.93)
-        assert summary["croma_given_colour_median"] == pytest.approx(0.69)
-        assert summary["colour_auroc_median"] == pytest.approx(0.52)
-        assert summary["rho_colour_median"] == pytest.approx(-0.05)
-
-    def test_slide_cohorts_have_no_colour_summary(self, tmp_path):
-        make_study(tmp_path, cohort="pcabiop", colour=False)
-
-        summary = basis.summary(basis.load("pcabiop", tmp_path))
-
-        assert "colour_balanced_accuracy" not in summary
-
 
 class TestMontageChoice:
     def test_takes_the_lower_median_encoder_and_its_most_flipped_cell(self, tmp_path):
@@ -281,7 +249,7 @@ def _float(tex: str, label: str) -> str:
 def _all_cohorts(root: Path) -> None:
     make_study(root, "camelyon")
     make_study(root, "tcga_4x4")
-    make_study(root, "pcabiop", colour=False)
+    make_study(root, "pcabiop")
 
 
 class TestTables:
@@ -310,7 +278,7 @@ class TestTables:
         cells = delta.removesuffix(r"\\").split(" & ")
         assert cells[1].strip() == "6"
         assert [c.strip() for c in cells[2:5]] == ["---"] * 3
-        assert len(cells) == 8
+        assert len(cells) == 7
         assert r"class-only & $\Delta$ class-only" in table
         assert "fewer than 10 flipped" in table
 
@@ -323,27 +291,22 @@ class TestTables:
         assert r"0.80\,{\scriptsize$[0.70, 0.90]$}" in alpha
         assert r"$0.20$\,{\scriptsize$[0.10, 0.30]$}" in alpha  # CRoMa - biology-only
 
-    def test_the_footer_states_the_colour_classifier_and_conditional_auroc(self, tmp_path):
+    def test_no_caption_or_table_reports_the_colour_analysis(self, tmp_path):
         _all_cohorts(tmp_path)
 
-        table = _float(_generator().build(tmp_path), "tab:sample-shortcut-tcga4x4")
+        assert "colour" not in _generator().build(tmp_path).lower()
 
-        assert "0.93" in table  # colour-only centre classifier balanced accuracy
-        assert "0.69" in table  # median CRoMa AUROC within colour quintiles
-
-    def test_pcabiop_gets_a_descriptive_table_without_colour(self, tmp_path):
+    def test_pcabiop_gets_a_descriptive_slide_table(self, tmp_path):
         _all_cohorts(tmp_path)
 
         table = _float(_generator().build(tmp_path), "tab:sample-shortcut-pcabiop")
 
         assert r"class $\times$ centre cells" in table
         assert "neighbours drawn from any centre" in table
-        assert "colour" not in table.lower()
+        assert "A held-out slide" in table
         assert "Alpha &" in table
 
-    def test_every_cohort_reports_the_margin_drop_correlations_tile_cohorts_also_colour(
-        self, tmp_path
-    ):
+    def test_every_cohort_reports_the_two_margin_drop_correlations(self, tmp_path):
         _all_cohorts(tmp_path)
         tex = _generator().build(tmp_path)
 
@@ -353,9 +316,8 @@ class TestTables:
             )
             return row.removesuffix(r" \\").split(" & ")[5:]
 
-        assert last_cells("tab:sample-shortcut") == ["$-0.20$", "$-0.10$", "$-0.05$"]
-        assert last_cells("tab:sample-shortcut-tcga4x4") == ["$-0.20$", "$-0.10$", "$-0.05$"]
-        assert last_cells("tab:sample-shortcut-pcabiop") == ["$-0.20$", "$-0.10$"]
+        for label in _generator().LABELS.values():
+            assert last_cells(label) == ["$-0.20$", "$-0.10$"]
 
     def test_a_wide_table_is_shrunk_to_the_text_width_but_never_enlarged(self, tmp_path):
         _all_cohorts(tmp_path)
@@ -370,20 +332,20 @@ class TestTables:
 
         figure = _float(_generator().build(tmp_path), "fig:margin-montage")
 
-        assert "Camelyon: Beta (AUROC 0.70), tumor, UMCU, $3$ of $11$ tiles flipped" in figure
-        assert "TCGA-4x4: Beta" in figure
+        assert "On Camelyon, Beta (AUROC 0.70) had 3 flips among 11 tumor tiles from UMCU." in figure
+        assert "On TCGA-4x4, Beta" in figure
 
     def test_the_montage_caption_keeps_the_full_published_name(self, tmp_path):
         # The figure's title prints the short form; the caption is text, so it does not.
         panel = [("Mettle" if p[0] == "Beta" else p[0], *p[1:]) for p in PANEL]
         make_study(tmp_path, "camelyon", panel=panel)
         make_study(tmp_path, "tcga_4x4", panel=panel)
-        make_study(tmp_path, "pcabiop", panel=panel, colour=False)
+        make_study(tmp_path, "pcabiop", panel=panel)
 
         figure = _float(_generator().build(tmp_path), "fig:margin-montage")
 
-        assert "Camelyon: Mettle-1 (Pre-release) (AUROC 0.70)" in figure
-        assert "TCGA-4x4: Mettle-1 (Pre-release) (AUROC" in figure
+        assert "On Camelyon, Mettle-1 (Pre-release) (AUROC 0.70)" in figure
+        assert "On TCGA-4x4, Mettle-1 (Pre-release) (AUROC" in figure
 
     def test_floats_follow_the_paper_placement_convention(self, tmp_path):
         _all_cohorts(tmp_path)
@@ -432,10 +394,9 @@ class TestMacros:
         assert macros["CamelyonSampleShortcutCromaAurocMedian"] == "0.70"
         assert macros["CamelyonSampleShortcutNEvaluable"] == "3"
         assert macros["CamelyonSampleShortcutNCiAboveHalf"] == "2"
-        assert macros["TcgaFourByFourSampleShortcutColourBacc"] == "0.93"
-        assert macros["TcgaFourByFourSampleShortcutColourRhoMedian"] == "$-0.05$"
+        assert macros["TcgaFourByFourSampleShortcutCromaAurocMedian"] == "0.70"
         assert macros["PcabiopSampleShortcutNeverHeldOut"] == "100"
-        assert "PcabiopSampleShortcutColourBacc" not in macros
+        assert all("Colour" not in name for name in macros)
 
     def test_macro_names_are_letters_only_and_unique(self, tmp_path):
         _all_cohorts(tmp_path)
@@ -465,17 +426,17 @@ def _figure_module():
 
 
 class TestMarginMontageFigure:
-    def test_each_tile_is_labelled_with_its_croma_flip_and_colour_confidence(self):
-        row = pd.Series({"croma_m5": -0.3512, "flipped": True, "colour_confidence": 0.618})
+    def test_each_tile_is_labelled_with_its_croma_and_flip_status(self):
+        row = pd.Series({"croma_m5": -0.3512, "flipped": True})
 
         label = _figure_module().tile_label(row)
 
-        assert label == "CRoMa −0.35\nflipped · colour 0.62"
+        assert label == "CRoMa −0.35\nflipped"
 
     def test_an_unflipped_tile_says_so(self):
-        row = pd.Series({"croma_m5": 0.2, "flipped": False, "colour_confidence": 0.5})
+        row = pd.Series({"croma_m5": 0.2, "flipped": False})
 
-        assert _figure_module().tile_label(row) == "CRoMa 0.20\nnot flipped · colour 0.50"
+        assert _figure_module().tile_label(row) == "CRoMa 0.20\nnot flipped"
 
     def test_renders_a_pdf_and_png_identically_twice(self, tmp_path):
         _all_cohorts(tmp_path)

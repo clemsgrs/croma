@@ -1,6 +1,6 @@
 """The dataset-cardinality figures count slides and tiles per cell from the benchmark views.
 
-Every cell of ``fig:dataset-cardinality`` and of the two paired-protocol schematics used to
+Every cell of ``fig:dataset-cardinality`` and of the paired TCGA schematic used to
 show one hard-coded count. They now read ``views.load_view(...).eval_manifest``: a cell's
 slides are its distinct ``group_id`` values (cases on Tolkach-ESCA) and its tiles are its
 rows. The worked manifests below are small enough to count by hand.
@@ -97,7 +97,7 @@ def test_tolkach_counts_cases_and_pcabiop_counts_slides_only():
     tolkach = _spec("Tolkach-ESCA")
     classes = [raw for raw, _ in tolkach.rows]
     centres = [raw for raw, _ in tolkach.cols]
-    pcabiop = _spec("PCaBiop")
+    pcabiop = _spec("Cancer detection")
 
     case_card = cardinality.card(
         tolkach, _manifest({(b, c): (5, 100) for b in classes for c in centres})
@@ -110,6 +110,24 @@ def test_tolkach_counts_cases_and_pcabiop_counts_slides_only():
     assert case_card.cells[(classes[0], centres[0])] == ("500 tiles", "(5 cases)")
     assert slide_card.cells[("1", "radboud")] == ("250 slides",)
     assert slide_card.total == "1,000 slides"
+
+
+def test_main_isup_grid_counts_each_biopsy_once_across_repeated_grade_pairs():
+    import dataset_cardinality as cardinality
+
+    spec = _spec("ISUP grading")
+    single = _manifest({
+        (str(g), provider): (2, 1)
+        for g in range(6)
+        for provider in ("karolinska", "radboud")
+    })
+    repeated = pd.concat([single.assign(subset="q1"), single.assign(subset="q2")])
+
+    grading = cardinality.card(spec, repeated)
+
+    assert grading.total == "24 slides"
+    assert grading.cells[("0", "karolinska")] == ("2 slides",)
+    assert grading.cells[("5", "radboud")] == ("2 slides",)
 
 
 def test_a_manifest_whose_grid_differs_from_the_card_fails():

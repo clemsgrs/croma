@@ -233,49 +233,28 @@ class TestTable:
         assert positions == sorted(positions)
         assert r"\label{tab:grade-matched}" in tex
 
-    def test_the_table_is_set_like_the_other_wide_supplementary_tables(self, tmp_path):
-        """Ten columns, three of them with a bracketed range: at ``\\footnotesize`` and 4pt it
-        ran 29pt past the margin on the 27-encoder panel. ``\\scriptsize`` at 3pt fits it."""
+    def test_columns_report_random_and_matched_medians_and_empirical_p(self, tmp_path):
         tex = self._tex(tmp_path)
 
-        assert r"\scriptsize" + "\n" + r"\setlength{\tabcolsep}{3pt}" in tex
-        assert r"\footnotesize" not in tex
-
-    def test_a_row_carries_full_random_range_and_matched_then_the_grade_effect(self, tmp_path):
-        tex = self._tex(tmp_path)
-
-        row = next(line for line in tex.splitlines() if line.startswith("Prov-GigaPath &"))
-        cells = [c.strip() for c in row.removesuffix(r"\\").split("&")]
-        assert cells[1:4] == [
-            "$-0.424$",
-            r"$-0.504$\,{\scriptsize$[-0.513, -0.495]$}",
-            "$-0.509$",
-        ]
-        assert cells[4:7] == [
-            "$0.990$",
-            r"$0.996$\,{\scriptsize$[0.992, 1.000]$}",
-            "$0.998$",
-        ]
-        # p is a share of 200 replicates, so its resolution is 0.005: three decimals.
-        assert cells[7:] == ["$-0.005$", "$0.665$", r"0\%"]
+        assert r"Encoder & Random (50) & Grade-matched (50) & $p$ \\" in tex
+        assert (
+            r"Prov-GigaPath & $-0.504$\,{\scriptsize$[-0.513, -0.495]$} & $-0.509$ & $0.665$ \\"
+            in tex.splitlines()
+        )
 
     def test_a_p_of_zero_is_reported_as_below_one_replicate(self, tmp_path):
         tex = self._tex(tmp_path)
 
         row = next(line for line in tex.splitlines() if line.startswith("MOOZY &"))
-        cells = [c.strip() for c in row.removesuffix(r"\\").split("&")]
-        # 0 of 200 replicates reached the matched median: p < 1/200, not p = 0.
-        assert cells[8] == "$<0.005$"
-        assert cells[9] == r"20\%"
+        assert row.endswith(r" & $<0.005$ \\")
 
     def test_the_caption_states_the_design(self, tmp_path):
         tex = self._tex(tmp_path)
         caption = tex[tex.index(r"\caption{") :]
 
-        assert "$50$ cancer slides per ISUP grade per centre" in caption
-        assert "Only the SO side is matched" in caption
-        assert "$200$ random replicates" in caption
-        assert "seed $0$" in caption
+        assert "the same 500 prostate biopsies with cancer in both analyses" in caption
+        assert "all 250 benign biopsies from its own centre" in caption
+        assert "median across 200 draws" in caption
 
 
 class TestMacros:

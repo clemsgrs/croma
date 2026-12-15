@@ -27,7 +27,7 @@ from paper_manifest import by_prefix  # noqa: E402
 
 LEAVES = (
     r"Model & Biology$\uparrow$ & Centre & & \code{RI}$\uparrow$ & \code{MaRI}$\uparrow$ & "
-    r"$\Delta$ & Support$\uparrow$ & & Median$\uparrow$ & $F(0)\downarrow$ & "
+    r"$\Delta$ & Support & & Median$\uparrow$ & $F(0)\downarrow$ & "
     r"$\mcode{LTM}_{10}\uparrow$ \\"
 )
 
@@ -81,12 +81,11 @@ def test_tile_tables_group_their_columns_under_a_two_level_header(table):
 def test_rows_follow_the_grouped_order_and_keep_the_bold_best_rule(table):
     tex = table()
 
-    # Support now closes the fixed-k group; Centre and Delta are diagnostics, never bold, and
-    # the lowest F(0) is the best one. The control's support (68%) cannot win a bold.
+    # Centre, Delta and Support are diagnostics. The lowest F(0) is bold.
     good = next(line for line in tex.splitlines() if line.startswith("Good &"))
     assert good == (
         r"Good & \textbf{0.980} & 0.950 & & \textbf{0.800} & \textbf{0.820} & $+0.020$ & "
-        r"\textbf{40.0\%} & & \textbf{0.20} & \textbf{0.100} & {\boldmath$-0.10$} \\"
+        r"40.0\% & & \textbf{0.20} & \textbf{0.100} & {\boldmath$-0.10$} \\"
     )
     bad = next(line for line in tex.splitlines() if line.startswith("Bad &"))
     assert r"& $-0.30$ & 0.800 & $-0.60$" in bad
@@ -129,6 +128,8 @@ def test_both_slide_panels_render_the_grouped_header(monkeypatch):
 
     headers = re.findall(r"^ & \\multicolumn\{2\}\{c\}\{\$k\$-NN decodability\}.*$", tex, re.M)
     assert len(headers) == 2
+    assert tex.count(r"$\Delta$ & Support & & Median") == 2
+    assert tex.count(r" & 40.0\% & & ") == 2
     assert all(r"\multicolumn{5}{c}{Fixed-$k$ pooled ($k{=}k^\star$)}" in h for h in headers)
     assert tex.count(r"Model & Biology$\uparrow$ & Centre & & $k^\star$ & \code{RI}$\uparrow$") == 2
 

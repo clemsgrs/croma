@@ -27,6 +27,8 @@ import pandas as pd
 from _paper_tables import CROMA_HEADLINE_M, table_number
 from _uncertainty import table_label
 from generate_results_table import (
+    MINIMIZE,
+    NO_BOLD as TILE_NO_BOLD,
     SIGNED,
     Column,
     _join,
@@ -50,8 +52,7 @@ GROUPS = groups(r"k^\star", pooled_lead=(KSTAR,))
 PANEL_A = [(c.key, c.header, c.decimals, c.percent) for g in GROUPS for c in g.columns]
 PANEL_B = list(PANEL_A)
 
-NO_BOLD = ("k", "confounder_knn_bacc", "delta")
-MINIMIZE = ("croma_frac_neg",)
+NO_BOLD = (*TILE_NO_BOLD, "k")
 
 
 def _panel(df: pd.DataFrame) -> list[str]:

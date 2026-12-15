@@ -104,7 +104,7 @@ def render(data: S.Study, out: Path = OUT) -> Path:
         top.axhline(1.0, color=plotstyle.REFERENCE_LINE_COLOR, lw=plotstyle.LW_REFERENCE, ls=":")
         top.set_ylim(None, 1.03)
         bottom.set_ylim(0, None)
-        bottom.set_xlabel("Subsampling fraction (nominal)")
+        bottom.set_xlabel("Subsampling fraction")
     axes[0][0].set_ylabel(r"Spearman $\rho$ vs full cohort")
     axes[1][0].set_ylabel("Median rank range (2.5-97.5%)")
     P._finalize_figure(

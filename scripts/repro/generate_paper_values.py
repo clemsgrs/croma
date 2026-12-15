@@ -210,7 +210,9 @@ def benchmark_macros(
             ("CromaVsMariRho", ranked_croma, ranked["mari"]),
             ("RiVsMariRho", ranked["ri"], ranked["mari"]),
         ]:
-            specs.append((suffix, _num(float(spearmanr(left, right).statistic))))
+            # Table S8 distinguishes near-perfect rank agreement from identical ranks.
+            decimals = 3 if suffix == "RiVsMariRho" and prefix in PROBE_BENCHMARKS else 2
+            specs.append((suffix, _num(float(spearmanr(left, right).statistic), decimals=decimals)))
         delta = (ranked["mari"].astype(float) - ranked["ri"].astype(float)).abs().max()
         specs.append(("MariRiMaxAbsDelta", _num(float(delta))))
         specs.append(("RankedNModels", str(int(len(ranked)))))
@@ -611,6 +613,13 @@ def _nipd_auroc_macros(study) -> list[str]:
             lines.append(
                 rf"\newcommand{{\{macro}Q}}{{{significance('q', float(row['q_value']))}}}"
             )
+    agreement = study.cell("tolkach", "ood", "nipd_auroc", "nipd_balacc")
+    lo, hi = (_num(float(agreement[key]), 2) for key in ("ci_lo", "ci_hi"))
+    lines.append(rf"\newcommand{{\TolkachOodEndpointAgreementCi}}{{{lo} to {hi}}}")
+    held_out = study.reduction.query("dataset == 'tolkach' and regime == 'ood' and not control")
+    losses = held_out[["nipd_auroc", "nipd_balacc"]]
+    near_zero = losses.abs().le(0.01).all(axis=1).sum()
+    lines.append(rf"\newcommand{{\TolkachOodBothWithinOnePct}}{{{near_zero}}}")
     return lines
 
 
@@ -711,7 +720,7 @@ def _planview_macros(radii: pd.DataFrame, croma: pd.Series) -> list[str]:
             f"{PLANVIEW_RADII_REL} holds {sorted(table.index)}, the slide panel is "
             f"{sorted(SLIDE_MODEL_SUFFIX)}: {PLANVIEW_REMEDY}."
         )
-    # The figure recomputes the margins in float64; they match the run's to about 1e-5.
+    # Older figure exports used margins recomputed from float64 distances.
     stale = [m for m in table.index if abs(table.loc[m, "median_croma"] - croma[m]) > 1e-4]
     if stale:
         raise CaptionClaimError(
@@ -1041,6 +1050,15 @@ def build(benchmarks: list[tuple[str, str]], root: Path, scale_override: str) ->
     out.append("% Low-data rho(CRoMa, nIPD_ID) (tab:low-data): output/studies/probe-reductions")
     out.extend(low_data_lines)
     print(f"{'low data':16s}        -> {len(low_data_lines)} macros", file=sys.stderr)
+
+    # Tail-fraction agreement (tab:alpha-stability). Never skipped: it reads the saved margins
+    # the table is built from, so the prose floor cannot drift from the table.
+    from generate_tail_fraction_table import macros as tail_fraction_macros
+
+    tail_fraction_lines = tail_fraction_macros(root)
+    out.append("% Tail-fraction rank agreement (tab:alpha-stability): saved m=5 margins")
+    out.extend(tail_fraction_lines)
+    print(f"{'tail fraction':16s}        -> {len(tail_fraction_lines)} macros", file=sys.stderr)
 
     svm_lines = _slide_vs_meanpool_macros(root)
     if svm_lines:

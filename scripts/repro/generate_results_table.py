@@ -44,7 +44,7 @@ REPO = Path(__file__).resolve().parents[2]
 # --------------------------------------------------------------------------------------
 # Columns, in three groups under a two-level header: what the representation decodes, the
 # fixed-k pooled scores, and the per-sample CRoMa summaries. Every score column carries the
-# direction in which it improves; the diagnostics (Centre, Delta) carry none. ``k`` is not a
+# direction in which it improves; the diagnostics (Centre, Delta, Support) carry none. ``k`` is not a
 # column: under median-k it is one shared value, so it heads the pooled group instead.
 # ``delta`` is present because Section 3 reads its *sign* per model. The slide-panel table
 # (generate_panda_table.py) reuses these groups, so a change here reaches every table.
@@ -71,7 +71,7 @@ CENTRE = Column("confounder_knn_bacc", "Centre", 3)
 RI = Column("ri", r"\code{RI}" + UP, 3)
 MARI = Column("mari", r"\code{MaRI}" + UP, 3)
 DELTA = Column("delta", r"$\Delta$", 3)
-SUPPORT = Column("support", "Support" + UP, 1, percent=True)
+SUPPORT = Column("support", "Support", 1, percent=True)
 MEDIAN = Column("croma", "Median" + UP, 2)
 F0 = Column("croma_frac_neg", r"$F(0)\downarrow$", 3)
 LTM = Column("croma_ltm_alpha", r"$\mcode{LTM}_{10}\uparrow$", 2)
@@ -148,7 +148,7 @@ def row_cells(table_groups: tuple[Group, ...], cell) -> list[str]:
 
 # Diagnostics, not scores: never bolded, and excluded from the per-column "best". conf bacc's
 # max marks the *least* robust models, and delta is sign-informative but not a quality ordering.
-NO_BOLD = ("confounder_knn_bacc", "delta")
+NO_BOLD = ("confounder_knn_bacc", "delta", "support")
 
 # F(0) is a prevalence for which lower is better, so its "best" is the minimum, not the maximum.
 # It is a scored column (it takes a bold), unlike the diagnostics above.
@@ -174,7 +174,7 @@ def uncertainty_clause(entry: ResultsTable) -> str:
     if entry.prefix not in _uncertainty.PREFIXES:
         return ""
     return (
-        r" Bootstrap intervals for each encoder's median, $F(0)$, $\mcode{LTM}_{10}$ and rank "
+        r" Bootstrap intervals for each encoder's median, $F(0)$ and $\mcode{LTM}_{10}$ "
         rf"are given in Supplementary Table~\ref{{{_uncertainty.table_label(entry.prefix)}}}."
     )
 
@@ -318,7 +318,7 @@ def build_caption(entry: ResultsTable, df: pd.DataFrame, exposed: set[str], with
             rf"\emph{{Per-sample \code{{CRoMa}}}} ($m{{=}}{m}$): the median; $F(0)$, the fraction "
             r"with $\mcode{CRoMa}\le0$; and $\mcode{LTM}_{10}$, the mean of the lowest decile. "
             r"Arrows give the favourable direction of each score ($\uparrow$ higher is better, "
-            r"$\downarrow$ lower is better); bold denotes the best value in each score column."
+            r"$\downarrow$ lower is better); bold denotes the best value in each column marked by an arrow."
         )
     else:
         cols = (

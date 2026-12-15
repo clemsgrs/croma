@@ -219,20 +219,20 @@ def test_macros_report_only_published_variants(data):
     assert not any("NipdIdRho" in line and "TcgaTwoByTwo" in line for line in lines)
 
 
-def _caption(tex: str) -> str:
-    return tex[tex.index(r"\caption{") : tex.index(r"\label{")]
+def _reproduction_note(tex: str) -> str:
+    return next(line for line in tex.splitlines() if line.startswith("% The cosine reference"))
 
 
-def test_the_caption_states_how_the_cosine_reference_reproduced_each_run(data):
-    caption = _caption(table.build(data))
+def test_the_source_note_states_how_the_cosine_reference_reproduced_each_run(data):
+    note = _reproduction_note(table.build(data))
 
     assert (
         "The cosine reference reproduces the runs' per-sample values exactly on Camelyon, "
         "TCGA-2x2 and TCGA-4x4, and on Tolkach-ESCA only within an absolute tolerance of "
         r"$10^{-4}$ (largest deviation $1.4\times10^{-8}$, for one encoder that no BLAS "
         "kernel reproduces exactly)."
-    ) in caption
-    assert "reproduces each run's per-sample values exactly" not in caption
+    ) in note
+    assert "reproduces each run's per-sample values exactly" not in note
 
 
 @pytest.mark.parametrize(
@@ -252,9 +252,9 @@ def test_the_reproduction_sentence_renders_from_the_recorded_deviation(
 ):
     _write_study(tmp_path / "study", tmp_path, reproduction=_reproduction(deviation))
 
-    caption = _caption(table.build(dvs.load(tmp_path / "study", repo=tmp_path)))
+    note = _reproduction_note(table.build(dvs.load(tmp_path / "study", repo=tmp_path)))
 
-    assert sentence in caption
+    assert sentence in note
 
 
 def test_macros_carry_each_benchmarks_reproduction_tolerance_and_deviation(data):

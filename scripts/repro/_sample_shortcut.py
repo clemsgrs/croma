@@ -33,7 +33,7 @@ from plotting.style import CONTROL_MODEL, published_models  # noqa: E402
 #: Where the study writes, relative to the checkout.
 STUDY_REL = "output/studies/sample-shortcut"
 
-#: The cohorts in the order the supplement presents them; the first two carry colour.
+#: The cohorts in the order the supplement presents them.
 COHORTS = ("camelyon", "tcga_4x4", "pcabiop")
 TILE_COHORTS = ("camelyon", "tcga_4x4")
 
@@ -64,10 +64,6 @@ class CohortResult:
     @property
     def run(self):
         return by_benchmark(self.info["benchmark"])
-
-    @property
-    def colour(self) -> bool:
-        return "colour_balanced_accuracy" in self.info
 
     def samples(self) -> pd.DataFrame:
         """Every encoder's held-out rows (registry names, as the study wrote them)."""
@@ -102,7 +98,7 @@ def summary(result: CohortResult) -> dict:
     ``min_flipped`` flips; the control never counts). ``n_ci_above_half`` counts encoders
     whose CRoMa AUROC interval lies wholly above 0.5, ``n_above_bio`` those whose paired
     interval for CRoMa - biology-only margin lies wholly above 0 (``below`` the mirror
-    images). The colour correlation median is over every pathology encoder.
+    images).
     """
     ranked = result.ranked
     evaluable = ranked[ranked["evaluable"].astype(bool)]
@@ -124,14 +120,6 @@ def summary(result: CohortResult) -> dict:
         key = f"diff_croma_{baseline}"
         out[f"n_above_{baseline}"] = int((evaluable[f"{key}_lo"] > 0).sum())
         out[f"n_below_{baseline}"] = int((evaluable[f"{key}_hi"] < 0).sum())
-    if result.colour:
-        out.update(
-            colour_balanced_accuracy=float(result.info["colour_balanced_accuracy"]),
-            colour_auroc_median=float(evaluable["auroc_colour"].median()),
-            croma_given_colour_median=float(evaluable["auroc_croma_given_colour"].median()),
-            n_given_colour_above_half=int((evaluable["auroc_croma_given_colour_lo"] > 0.5).sum()),
-            rho_colour_median=float(ranked["rho_croma_colour"].median()),
-        )
     return out
 
 

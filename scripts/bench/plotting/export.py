@@ -131,6 +131,15 @@ def _finalize_figure(
             columnspacing=legend_columnspacing,
             handlelength=legend_handlelength,
         )
+    _save_figure(fig, out_path=out_path)
+
+
+def _save_figure(fig, *, out_path: Path) -> None:
+    """Write ``fig`` to its ``png/`` and ``pdf/`` paths as laid out, then close it.
+
+    For a figure that places its own axes; ``_finalize_figure`` first adjusts the subplot
+    margins and adds the shared legend.
+    """
     png_path = _png_export_path(out_path)
     pdf_path = _pdf_export_path(out_path)
     png_path.parent.mkdir(parents=True, exist_ok=True)

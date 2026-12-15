@@ -211,12 +211,13 @@ def build(frame: pd.DataFrame, metadata: pd.DataFrame, *, bib_keys: set[str]) ->
             lines += _rows(row, daggered, percent)
 
     caption = [
-        r"\textbf{Each robustness-targeted fine-tune against its parent encoder.}",
-        "The pairs are read from the model metadata: every tile encoder declared a "
-        "robustness-targeted fine-tune, with its declared parent, whose architecture and "
-        "weights it starts from.",
-        r"For each cohort the first row gives parent $\to$ fine-tune, the $\Delta$ row the "
-        f"difference (fine-tune minus parent) and the CI row its {percent} interval.",
+        r"\textbf{Changes in robustness after fine-tuning.}",
+        "The model metadata identify the original encoder that supplied the architecture and "
+        "starting weights for each robustness-targeted fine-tune.",
+        "The values to the left and right of each arrow show the results before and after "
+        "fine-tuning, respectively.",
+        r"For each score, the $\Delta$ row gives the value after fine-tuning minus the "
+        f"value before fine-tuning. The CI row gives its {percent} interval.",
         r"\code{CRoMa} is the median per-sample "
         rf"$\mcode{{CRoMa}}(m{{=}}{int(CROMA_HEADLINE_M)})$, $F(0)$ the share of samples with "
         r"$\mcode{CRoMa}\le0$ and $\mcode{LTM}_{10}$ the mean of the lowest decile; bio bacc "

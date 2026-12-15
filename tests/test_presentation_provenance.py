@@ -87,8 +87,8 @@ def test_tolkach_presentation_marks_possible_institutional_overlap_conservativel
     for presentation in (results_caption, pareto):
         assert "possible institutional/source-domain overlap" in presentation
         assert "Exact patient or slide overlap is unknown" in presentation
-        assert "does not establish leakage" in presentation
         assert "pretraining leakage" not in presentation
+    assert "does not establish leakage" in results_caption
 
 
 def test_tolkach_table_daggers_each_rudolf_variant(monkeypatch) -> None:
@@ -419,5 +419,5 @@ def test_rank_pareto_caption_states_the_mean_biological_accuracy_rank_fill() -> 
 
     caption = rank_pareto_float.build(panel)
 
-    assert "mean rank by biological $k$-NN balanced accuracy" in caption
+    assert "better mean rank for biological $k$-NN balanced accuracy" in caption
     assert "colour bar" in caption

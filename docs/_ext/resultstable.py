@@ -92,7 +92,7 @@ COHORT_COLUMNS: tuple[Column, ...] = (
     Column("croma", "``CRoMa``", "{:.2f}", "max"),
     Column("croma_f0", "*F*\\ (0)", "{:.3f}", "min"),
     Column("croma_ltm10", "LTM₁₀", "{:.2f}", "max"),
-    Column("support", "support", "{:.1%}", "max"),
+    Column("support", "support", "{:.1%}"),
 )
 
 #: ``mean_rank`` leads because the table is sorted by it, and the two ranks it averages
@@ -283,13 +283,7 @@ def _render_row(row: dict[str, str], columns, best: dict[str, float | None]) -> 
 
 
 def _best_values(rows: list[dict[str, str]], columns) -> dict[str, float | None]:
-    """The bolded value per scored key, over the pathology encoders only.
-
-    The control is excluded from the comparison, not merely from being bolded: it is a
-    floor rather than a competitor, and on at least one cohort it holds the highest
-    support in the panel -- a bold there would read as an endorsement of a model that has
-    never seen tissue.
-    """
+    """The bolded value per scored key, over the pathology encoders only."""
     ranked = [r for r in rows if not _is_true(r["is_control"])]
     best: dict[str, float | None] = {}
     for column in columns:

@@ -165,7 +165,7 @@ def test_the_stated_c_grid_is_the_vendored_probes():
     assert table.C_GRID == (-8, 4, 15)
 
 
-def test_the_float_states_the_probe_once_and_footnotes_pcabiop(
+def test_the_float_states_the_scoring_metric_and_footnotes_pcabiop(
     monkeypatch, camelyon_metadata, pcabiop_metadata
 ):
     frames = {"camelyon": camelyon_metadata, "pcabiop": pcabiop_metadata}
@@ -183,9 +183,9 @@ def test_the_float_states_the_probe_once_and_footnotes_pcabiop(
     assert tex.startswith(r"\begin{table}[!htbp]")
     assert r"\label{tab:split-schedule}" in tex
     caption = next(line for line in tex.splitlines() if line.startswith(r"\caption"))
-    assert "logistic regression" in caption and "balanced accuracy" in caption
-    assert r"$[10^{-8}, 10^{4}]$" in caption and "15 log-spaced" in caption
-    assert caption.count("logistic regression") == 1
+    assert "Every test set is scored by balanced accuracy." in caption
+    assert r"$[10^{-8}, 10^{4}]$" in tex and "15 log-spaced" in tex
+    assert "scikit-learn defaults" not in caption
     # One row per split under each benchmark, and the croma-authored schedule is marked.
     assert tex.count(r"\\") >= 8 + 11
     assert r"PCaBiop$^{a}$" in tex
@@ -218,13 +218,13 @@ def test_each_panel_is_a_float_of_its_own_so_none_is_taller_than_the_page(
 
     assert all(f.lstrip().startswith(r"\begin{table}[!htbp]") for f in (a, b, c))
     assert r"\emph{(a) Cohorts and replicates}" in a and r"\label{tab:split-schedule}" in a
-    assert "logistic regression" in a and "PathoROB defines no schedule" in a
+    assert "Every test set is scored by balanced accuracy." in a and "PathoROB defines no schedule" in a
     assert r"\ref{tab:split-schedule-splits}" in a and r"\ref{tab:split-schedule-sweeps}" in a
     assert r"\emph{(b) Splits}" in b and r"\label{tab:split-schedule-splits}" in b
     assert r"\emph{(c) Reduced-tile sweeps}" in c and r"\label{tab:split-schedule-sweeps}" in c
     for continued in (b, c):
         assert r"Table~\ref{tab:split-schedule}" in continued
-        assert "logistic regression" not in continued
+        assert "Every test set is scored by balanced accuracy." not in continued
     # Panel a's two pool columns wrap 1.5pt narrower than they used to, to fit the margin.
     assert r"\parbox[t]{4.2cm}" in a and r"\parbox[t]{4.3cm}" not in a
 
@@ -292,7 +292,7 @@ def test_the_float_lists_the_reduced_tile_sweeps_the_records_ran(monkeypatch, ca
     # below one row (worked per split in the override tests above).
     assert _panel_c(tex) == [["Camelyon", "30", "840", "58--60"], ["", "3", "84", "4--6"]]
     caption = next(line for line in tex.splitlines() if line.startswith(r"\caption"))
-    assert r"\textbf{c,}" in caption and "never below one row" in caption
+    assert r"\textbf{c,}" in caption and "retaining at least one tile wherever the full sweep had validation tiles." in caption
 
 
 def _caption_of(monkeypatch, made) -> str:
@@ -309,6 +309,9 @@ def test_a_one_tile_override_does_not_make_a_tile_cohort_slide_level(monkeypatch
 
     caption = _caption_of(monkeypatch, made)
 
+    panel = "\n".join(table._protocol_panel(made))
+    assert "TCGA-4x4 & 1 & 4 &" in panel
+    assert r"PCaBiop$^{a}$ & -- & 2 &" in panel
     assert " PCaBiop is slide-level, with one embedding per slide" in caption
     assert "TCGA-4x4 and" not in caption
 

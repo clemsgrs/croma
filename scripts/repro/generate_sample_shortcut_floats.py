@@ -60,7 +60,7 @@ def _name(row: pd.Series) -> str:
     return rf"{name}$^{{\dagger}}$" if row["registry_model"] == CONTROL_MODEL else name
 
 
-def _row(row: pd.Series, *, colour: bool) -> str:
+def _row(row: pd.Series) -> str:
     cells = [
         _name(row),
         str(int(row["n_flipped"])),
@@ -70,8 +70,6 @@ def _row(row: pd.Series, *, colour: bool) -> str:
         num_math(row["rho_drop"]),
         num_math(row["rho_drop_given_margin0"]),
     ]
-    if colour:
-        cells.append(num_math(row["rho_croma_colour"]))
     return " & ".join(cells) + r" \\"
 
 
@@ -84,42 +82,45 @@ def _short(result: basis.CohortResult) -> str:
 
 
 def _unit(result: basis.CohortResult) -> tuple[str, str]:
-    return ("tile", "tiles") if result.colour else ("slide", "slides")
-
-
-def _population(result: basis.CohortResult) -> str:
-    one, many = _unit(result)
-    info = result.info
-    never = int(info["n_never_held_out"])
-    never_clause = (
-        f"; the remaining ${_n(never)}$ were never held out and have no target"
-        if never
-        else ""
-    )
-    return (
-        rf"Of the ${_n(info['n_tiles'])}$ {many} the run scores, ${_n(info['n_held_out'])}$ are "
-        rf"held out by at least one probe replicate{never_clause}."
-    )
+    return ("tile", "tiles") if result.cohort in basis.TILE_COHORTS else ("slide", "slides")
 
 
 def _definitions(result: basis.CohortResult) -> str:
     one, many = _unit(result)
     m = int(CROMA_HEADLINE_M)
-    return (
+    definitions = (
         rf"A held-out {one} is \emph{{flipped}} when the biology probe trained on the balanced "
         rf"split (Cram\'er's $V{{=}}0$) never misclassifies it and the probe trained on the fully "
         rf"confounded split ($V{{=}}1$) misclassifies it in at least half of the replicates that "
-        rf"hold it out. {_population(result)} AUROCs are for flipped {many} among those the "
+        rf"hold it out. AUROCs are for flipped {many} among those the "
         r"balanced probe never misclassifies, with pairs formed only within class $\times$ "
-        "centre cells. We report AUROCs for low "
-        rf"\code{{CRoMa}} ($m{{=}}{m}$) and for a low class-only margin, which compares "
+        "centre cells. We report AUROCs for "
+        rf"\code{{CRoMa}} ($m{{=}}{m}$) and for a class-only margin that compares "
         "same-class and different-class neighbours drawn from any centre. "
-        r"$\Delta$ is the paired AUROC difference between \code{CRoMa} and the class-only "
-        r"margin. Brackets are 95\% "
-        rf"stratified slide-cluster bootstrap intervals ({int(result.info['n_boot'])} replicates, "
-        r"slides resampled within cells, one draw shared by all scores, so differences are "
-        rf"paired). AUROCs are shown as {DASH} for encoders with fewer than "
-        rf"{int(result.info['min_flipped'])} flipped {many}. $\rho_{{\text{{drop}}}}$ and "
+        f"For both metrics, lower margins rank {many} as more likely to flip."
+    )
+    n_boot = int(result.info["n_boot"])
+    if result.cohort in basis.TILE_COHORTS:
+        intervals = (
+            r"$\Delta$ is the paired AUROC difference between \code{CRoMa} and the class-only "
+            r"margin. Brackets are 95\% stratified slide-cluster bootstrap intervals "
+            rf"({n_boot} replicates, slides resampled within cells, one draw shared by all "
+            r"scores, so differences are paired)."
+        )
+    else:
+        intervals = (
+            r"$\Delta$ is the AUROC for \code{CRoMa} minus the AUROC for the class-only margin. "
+            rf"Brackets give 95\% bootstrap intervals from ${_n(n_boot)}$ replicates that "
+            r"resampled the same slides for both margins within each class $\times$ centre cell."
+        )
+    dash_note = ""
+    if any(not rows["evaluable"].all() for rows in (result.ranked, result.control) if not rows.empty):
+        dash_note = (
+            f" AUROCs are shown as {DASH} for encoders with fewer than "
+            f"{int(result.info['min_flipped'])} flipped {many}."
+        )
+    return (
+        rf"{definitions} {intervals}{dash_note} $\rho_{{\text{{drop}}}}$ and "
         rf"$\rho_{{\text{{drop}}\mid V=0}}$ are the within-cell Spearman correlations of "
         rf"\code{{CRoMa}} with the drop in true-class probe margin from $V{{=}}0$ to $V{{=}}1$, "
         rf"plain and partial given the $V{{=}}0$ margin, over every held-out {one}."
@@ -127,53 +128,24 @@ def _definitions(result: basis.CohortResult) -> str:
 
 
 def _ordering(result: basis.CohortResult) -> str:
-    control = (
-        r"; the natural-image control ($\dagger$) is shown separately and enters no summary"
-        if not result.control.empty
-        else ""
+    if result.control.empty:
+        return r"Encoders are ordered by the run's median \code{CRoMa}."
+    return (
+        r"Encoders are ordered by median \code{CRoMa} for this run. The natural-image "
+        r"control ($\dagger$) appears separately and is excluded from all summaries."
     )
-    return rf"Encoders are ordered by the run's median \code{{CRoMa}}{control}."
 
 
 def _caption(result: basis.CohortResult) -> str:
-    one, many = _unit(result)
-    if result.colour:
-        tail = (
-            r" $\rho_{\text{colour}}$ is the within-cell Spearman correlation of \code{CRoMa} "
-            r"with colour centre-confidence, the out-of-fold probability a colour-only "
-            r"logistic classifier (optical density and CIELAB means and standard deviations "
-            r"over tissue pixels; slide-grouped five-fold cross-validation) gives the tile's "
-            r"own centre."
-        )
+    if result.cohort in basis.TILE_COHORTS:
         title = rf"Per-sample \code{{CRoMa}} and shortcut-induced errors on {_short(result)}."
     else:
-        tail = r" Slides are the units, so the slide-cluster bootstrap resamples single slides."
-        title = rf"Per-slide \code{{CRoMa}} and shortcut-induced errors on PCaBiop."
-    return rf"\textbf{{{title}}} {_definitions(result)}{tail} {_ordering(result)}"
-
-
-def _footer(result: basis.CohortResult, summary: dict, columns: int) -> list[str]:
-    centres = result.samples()["cell"].str.split(" | ", regex=False).str[1].nunique()
-    text = (
-        rf"Colour-only centre classifier: balanced accuracy "
-        rf"{bare_num(summary['colour_balanced_accuracy'])} (chance {bare_num(1 / centres)}). "
-        rf"Median over evaluable encoders: colour-confidence AUROC "
-        rf"{bare_num(summary['colour_auroc_median'])}; \code{{CRoMa}} AUROC within cell "
-        rf"$\times$ colour-confidence quintile {bare_num(summary['croma_given_colour_median'])}, "
-        rf"interval above 0.5 for {summary['n_given_colour_above_half']} of "
-        rf"{summary['n_evaluable']}."
-    )
-    return [rf"\multicolumn{{{columns}}}{{p{{0.97\linewidth}}}}{{\scriptsize {text}}} \\"]
+        title = r"Per-slide \code{CRoMa} and shortcut-induced errors on PCaBiop."
+    return rf"\textbf{{{title}}} {_definitions(result)} {_ordering(result)}"
 
 
 def _table(result: basis.CohortResult) -> list[str]:
-    colour = result.colour
-    summary = basis.summary(result)
-    columns = 8 if colour else 7
-    one, many = _unit(result)
-    last = r"$\rho_{\text{drop}}$ & $\rho_{\text{drop}\mid V=0}$"
-    if colour:
-        last += r" & $\rho_{\text{colour}}$"
+    _, many = _unit(result)
     lines = [
         r"\begin{table}[!htbp]",
         r"\centering",
@@ -181,22 +153,20 @@ def _table(result: basis.CohortResult) -> list[str]:
         r"\setlength{\tabcolsep}{2.5pt}",
         # Shrink to the text width only when the natural width exceeds it; never enlarge.
         r"\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%",
-        rf"\begin{{tabular}}{{l{'r' * (columns - 1)}}}",
+        r"\begin{tabular}{lrrrrrr}",
         r"\hline",
         rf"& & \multicolumn{{2}}{{c}}{{within-cell AUROC for flipped {many}}} "
         r"& paired difference & \\",
         r"\cline{3-4}\cline{5-5}",
         rf"Model & flipped & \code{{CRoMa}} & class-only & $\Delta$ class-only "
-        rf"& {last} \\",
+        r"& $\rho_{\text{drop}}$ & $\rho_{\text{drop}\mid V=0}$ \\",
         r"\hline",
     ]
-    lines += [_row(row, colour=colour) for _, row in result.ranked.iterrows()]
+    lines += [_row(row) for _, row in result.ranked.iterrows()]
     if not result.control.empty:
-        lines += [r"\hline", *[_row(row, colour=colour) for _, row in result.control.iterrows()]]
-    lines.append(r"\hline")
-    if colour:
-        lines += [*_footer(result, summary, columns), r"\hline"]
+        lines += [r"\hline", *[_row(row) for _, row in result.control.iterrows()]]
     lines += [
+        r"\hline",
         r"\end{tabular}%",
         r"}",
         rf"\caption{{{_caption(result)}}}",
@@ -206,29 +176,41 @@ def _table(result: basis.CohortResult) -> list[str]:
     return lines
 
 
-def _cell_text(cell: str) -> str:
-    label, centre = cell.split(" | ", 1)
-    return f"{label.replace('_', ' ')}, {centre}"
-
-
 def _figure(results: dict[str, basis.CohortResult]) -> list[str]:
-    choices = [basis.montage_choice(results[c]) for c in basis.TILE_COHORTS]
-    picked = "; ".join(
-        rf"{_short(results[c.cohort])}: {c.model} (AUROC {bare_num(c.auroc)}), "
-        rf"{_cell_text(c.cell)}, ${_n(c.n_flipped_in_cell)}$ of ${_n(c.n_in_cell)}$ tiles flipped"
-        for c in choices
-    )
-    n = basis.MONTAGE_TILES
+    picks = []
+    sizes = set()
+    for cohort in basis.TILE_COHORTS:
+        result = results[cohort]
+        choice = basis.montage_choice(result)
+        tissue, centre = choice.cell.split(" | ", 1)
+        sizes.add(int(result.ranked["evaluable"].astype(bool).sum()))
+        picks.append(
+            f"On {_short(result)}, {choice.model} (AUROC {bare_num(choice.auroc)}) had "
+            f"{choice.n_flipped_in_cell:,} flips among {choice.n_in_cell:,} "
+            f"{tissue.replace('_', ' ').lower()} tiles from {centre}."
+        )
+    roster = "the evaluable pathology encoders"
+    position = ""
+    if len(sizes) == 1:
+        size = sizes.pop()
+        rank = (size + 1) // 2
+        suffix = "th"
+        if not 11 <= rank % 100 <= 13:
+            suffix = {1: "st", 2: "nd", 3: "rd"}.get(rank % 10, "th")
+        roster = f"the {size} pathology encoders"
+        position = f" ({rank}{suffix} of {size})"
+    n = "eight" if basis.MONTAGE_TILES == 8 else str(basis.MONTAGE_TILES)
     caption = (
         r"\textbf{The lowest- and highest-\code{CRoMa} tiles of one class $\times$ centre cell.} "
-        r"For each tile cohort the encoder is the evaluable pathology encoder at the lower "
-        r"median of the panel's within-cell \code{CRoMa} AUROC for flipped tiles, and the cell "
-        rf"is its class $\times$ centre cell holding the most flipped tiles ({picked}). Top "
-        rf"row: the {n} lowest-\code{{CRoMa}} tiles; bottom row: the {n} highest, among the "
-        r"cell's tiles the balanced probe never misclassifies. Each tile is annotated with its "
-        r"\code{CRoMa} ($m{=}5$), whether the fully confounded probe flipped it, and its colour "
-        r"centre-confidence (the colour-only classifier's out-of-fold probability of the tile's "
-        rf"own centre). Definitions as in Table~\ref{{{LABELS['camelyon']}}}."
+        rf"In each cohort, we ranked {roster} by how well low \code{{CRoMa}} scores identified "
+        rf"flipped tiles. To illustrate typical performance on this task, we selected the "
+        rf"middle-ranked encoder{position}. For that encoder, we show the class and centre with "
+        rf"the most flipped tiles. {' '.join(picks)} Both rows show tiles from this cell that "
+        rf"the balanced probe never misclassifies. The top row shows the {n} tiles with the "
+        rf"lowest \code{{CRoMa}} and the bottom row the {n} with the highest. Each tile is "
+        r"annotated with its "
+        r"\code{CRoMa} ($m{=}5$) and whether the fully confounded probe flipped it. "
+        rf"Definitions as in Table~\ref{{{LABELS['camelyon']}}}."
     )
     return [
         r"\begin{figure}[!htbp]",
@@ -278,14 +260,6 @@ def macros(root: Path = REPO) -> list[str]:
             ("NAbovePurity", str(s["n_above_purity"])),
             ("NBelowPurity", str(s["n_below_purity"])),
         ]
-        if result.colour:
-            specs += [
-                ("ColourBacc", bare_num(s["colour_balanced_accuracy"])),
-                ("ColourAurocMedian", bare_num(s["colour_auroc_median"])),
-                ("CromaGivenColourMedian", bare_num(s["croma_given_colour_median"])),
-                ("NGivenColourAboveHalf", str(s["n_given_colour_above_half"])),
-                ("ColourRhoMedian", num_math(s["rho_colour_median"])),
-            ]
         out += [rf"\newcommand{{\{p}{name}}}{{{body}}}" for name, body in specs]
     return out
 

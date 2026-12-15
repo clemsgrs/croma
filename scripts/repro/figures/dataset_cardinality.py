@@ -7,9 +7,8 @@ beneath them, smaller, muted and in parentheses -- "5,100 tiles" over "(17 slide
 Camelyon. Tolkach-ESCA counts cases, because a case there contributes tiles to several
 classes. PCaBiop is evaluated per slide, so its cells state slides only.
 
-Two paired-protocol schematics for the supplement are rendered beside it: TCGA-2x2's generic
-two-class x two-centre quartet (x its quartet count), and PCaBiop-ISUP's six-grade x two-centre
-cohort, which the protocol decomposes into grade-pair quartets.
+The main figure shows the binary and grading tasks together under PCaBiop. The supplement
+shows TCGA-2x2's generic two-class x two-centre quartet and its quartet count.
 
 Every count is read from the evaluated rows, ``views.load_view(benchmark).eval_manifest``, by
 ``scripts/repro/_cohort_counts.py``: a cell's slides are its distinct ``group_id`` values and
@@ -49,10 +48,8 @@ from plotting import style as plotstyle  # noqa: E402
 PLOTS = REPO / "output" / "studies" / "dataset-cardinality" / "plots"
 MAIN_NAME = "dataset_cardinality"
 TCGA2X2_NAME = "dataset_cardinality_tcga2x2"
-PCABIOP_ISUP_NAME = "dataset_cardinality_pcabiop_isup"
 
 TCGA2X2_BENCHMARK = "pathorob-tcga-2x2"
-PCABIOP_ISUP_BENCHMARK = "panda-isup"
 
 # Cell chrome. A single neutral fill for every cell: the benchmarks are balanced, so shade
 # carries no information -- the count text does. Matches the card's look.
@@ -98,7 +95,7 @@ class Card:
     total: str
 
 
-# The four evaluation benchmarks, in the order of the dataset-summary table.
+# The three tile benchmarks, followed by the two PCaBiop tasks.
 SPECS: tuple[CardSpec, ...] = (
     CardSpec(
         name="Camelyon",
@@ -140,23 +137,21 @@ SPECS: tuple[CardSpec, ...] = (
         group="cases",
     ),
     CardSpec(
-        name="PCaBiop",
-        subtitle="prostate · slide",
+        name="Cancer detection",
+        subtitle="",
         rows=(("0", "Benign"), ("1", "Cancer")),
         cols=(("karolinska", "KI"), ("radboud", "RUMC")),
         benchmark="panda",
         tile_level=False,
     ),
-)
-
-#: PCaBiop-ISUP's real six-grade x two-centre grid (grade 0 benign, 1--5 increasingly aggressive).
-PCABIOP_ISUP = CardSpec(
-    name="PCaBiop-ISUP",
-    subtitle="prostate · slide · paired protocol",
-    rows=tuple((str(g), f"ISUP {g}") for g in range(6)),
-    cols=(("karolinska", "KI"), ("radboud", "RUMC")),
-    benchmark=PCABIOP_ISUP_BENCHMARK,
-    tile_level=False,
+    CardSpec(
+        name="ISUP grading",
+        subtitle="",
+        rows=(("0", "Benign"),) + tuple((str(g), f"ISUP {g}") for g in range(1, 6)),
+        cols=(("karolinska", "KI"), ("radboud", "RUMC")),
+        benchmark="panda-isup",
+        tile_level=False,
+    ),
 )
 
 
@@ -228,9 +223,10 @@ class Placement:
 TOP = 6.0  # top-align Camelyon, TCGA and Tolkach along this edge
 PLACEMENTS: dict[str, Placement] = {
     "Camelyon": Placement(left=0.0, top=TOP),
-    "PCaBiop": Placement(left=0.0, top=TOP - 4.6),  # stacked under Camelyon, clear of its labels
     "TCGA (4×4)": Placement(left=CELL_W * 2 + 2.2, top=TOP),
     "Tolkach-ESCA": Placement(left=CELL_W * 6 + 4.6, top=TOP),
+    "Cancer detection": Placement(left=4.4, top=-3.0),
+    "ISUP grading": Placement(left=10.4, top=-3.0),
 }
 
 
@@ -272,7 +268,8 @@ def _title(ax, mid_x: float, top: float, title: str, subtitle: str) -> None:
 def _draw_block(ax, block: Card, place: Placement, *, rotate_cols: bool = True) -> None:
     spec = block.spec
     left, top = place.left, place.top
-    _title(ax, left + len(spec.cols) * CELL_W / 2, top, spec.name, f"{spec.subtitle} · {block.total}")
+    subtitle = f"{spec.subtitle} · {block.total}" if spec.subtitle else block.total
+    _title(ax, left + len(spec.cols) * CELL_W / 2, top, spec.name, subtitle)
     for r, (row, row_name) in enumerate(spec.rows):
         for c, (col, _) in enumerate(spec.cols):
             _cell(ax, left + c * CELL_W, top - r, block.cells[(row, col)])
@@ -336,12 +333,19 @@ def _save(fig, plots: Path, name: str) -> Path:
 
 
 def render(cards: "list[Card]", plots: Path = PLOTS) -> Path:
-    """Render the main composition card from the four benchmarks' counted cells."""
-    fig, ax = _new_figure(plotstyle.COL_DOUBLE, plotstyle.COL_DOUBLE * 0.42)
+    """Render the benchmark grids with the two slide-level tasks under one heading."""
+    fig, ax = _new_figure(plotstyle.COL_DOUBLE, plotstyle.COL_DOUBLE * 0.80)
     for block in cards:
-        _draw_block(ax, block, PLACEMENTS[block.spec.name])
+        _draw_block(ax, block, PLACEMENTS[block.spec.name], rotate_cols=block.spec.tile_level)
+    detection = PLACEMENTS["Cancer detection"]
+    grading = PLACEMENTS["ISUP grading"]
+    centre = (detection.left + grading.left) / 2 + CELL_W
+    ax.text(
+        centre, detection.top + 1.65, "PCaBiop", ha="center", va="bottom",
+        fontsize=plotstyle.FS_TITLE + 1, weight="bold", color=plotstyle.TEXT_COLOR,
+    )
     ax.set_xlim(-2.6, CELL_W * 9 + 5.2)
-    ax.set_ylim(-1.75, 7.2)
+    ax.set_ylim(-9.65, 7.2)
     return _save(fig, plots, MAIN_NAME)
 
 
@@ -373,17 +377,6 @@ def render_tcga2x2(quartet: QuartetCard, plots: Path = PLOTS) -> Path:
     ax.set_xlim(-1.5, 2 * CELL_W + 1.9)
     ax.set_ylim(-1.0, 2.95)
     return _save(fig, plots, TCGA2X2_NAME)
-
-
-def render_pcabiop_isup(block: Card, n_quartets: int, plots: Path = PLOTS) -> Path:
-    """Render the ISUP schematic: the six-grade x two-centre cohort -> grade-pair quartets."""
-    n = len(block.spec.rows)
-    fig, ax = _new_figure(plotstyle.COL_ONEHALF, plotstyle.COL_ONEHALF * 1.12)
-    _draw_block(ax, block, Placement(left=0.0, top=float(n)), rotate_cols=False)
-    _bracket(ax, 2 * CELL_W + 0.28, float(n), 0.0, f"→ {n_quartets} grade-pair\nquartets")
-    ax.set_xlim(-1.9, 2 * CELL_W + 3.0)
-    ax.set_ylim(-0.6, n + 1.1)
-    return _save(fig, plots, PCABIOP_ISUP_NAME)
 
 
 # ---------------------------------------------------------------------------
@@ -445,17 +438,14 @@ def main(argv: "list[str] | None" = None) -> int:
     import views
 
     args = _parse_args(argv)
-    benchmarks = [spec.benchmark for spec in SPECS] + [TCGA2X2_BENCHMARK, PCABIOP_ISUP_BENCHMARK]
+    benchmarks = [spec.benchmark for spec in SPECS] + [TCGA2X2_BENCHMARK]
     manifests = {b: views.load_view(b).eval_manifest for b in benchmarks}
 
     cards = [card(spec, manifests[spec.benchmark]) for spec in SPECS]
     quartet = quartet_card(manifests[TCGA2X2_BENCHMARK])
-    isup = manifests[PCABIOP_ISUP_BENCHMARK]
-    isup_card = card(PCABIOP_ISUP, isup)
-    isup_quartets = counts.paired_composition(isup).n_quartets
 
     print("dataset cardinality card:")
-    for block in [*cards, isup_card]:
+    for block in cards:
         cell = next(iter(block.cells.values()))
         print(f"  {block.spec.name:<14} {' / '.join(cell)} per cell = {block.total}")
     print(f"  {'TCGA (2×2)':<14} {' / '.join(quartet.cell)} per cell x {quartet.n_quartets} quartets")
@@ -471,7 +461,6 @@ def main(argv: "list[str] | None" = None) -> int:
     for pdf in (
         render(cards, args.plots_dir),
         render_tcga2x2(quartet, args.plots_dir),
-        render_pcabiop_isup(isup_card, isup_quartets, args.plots_dir),
     ):
         print(f"wrote {pdf}")
     return 0

@@ -248,9 +248,10 @@ def render_benchmark(b: Benchmark, n_boot: int) -> str:
     header = [rf"Model & Median & Rank & $F(0)$ & {ltm} & $P(\text{{frontier}})$ \\"]
     kind = by_prefix(b.prefix).model_type
     subsets = (
-        rf" As the benchmark reports it, the median is the median of the "
-        rf"${int(b.meta['n_subsets'])}$ paired subsets' medians, each subset's median recomputed "
-        rf"over the slides a replicate draws; $F(0)$ and {ltm} pool the subsets."
+        rf" In each replicate, we recompute the median within each of the "
+        rf"${int(b.meta['n_subsets'])}$ paired subsets using the resampled slides, then take "
+        rf"the median of those ${int(b.meta['n_subsets'])}$ values. We pool the subsets to "
+        rf"calculate $F(0)$ and {ltm}."
         if int(b.meta["n_subsets"]) > 1
         else ""
     )
@@ -260,14 +261,17 @@ def render_benchmark(b: Benchmark, n_boot: int) -> str:
         rf"{' (the natural-image control is excluded)' if b.has_control else ''}, the median, "
         rf"$F(0)$ and {ltm} of per-sample "
         rf"\code{{CRoMa}} ($m{{=}}{int(CROMA_HEADLINE_M)}$) with 95\% percentile intervals from "
-        rf"{_design_clause(b, n_boot)}. Per-sample margins are held fixed; neighbours are not "
-        r"recomputed. Rank is the point rank of the median with its 95\% bootstrap interval. "
+        rf"{_design_clause(b, n_boot)}. We kept the original neighbours and per-sample margins "
+        r"in every bootstrap replicate. Encoders are listed in descending order of median "
+        r"\code{CRoMa} on the full cohort, using unrounded values. Brackets give 95\% bootstrap "
+        rf"intervals for median \code{{CRoMa}}, $F(0)$ and {ltm}. "
+        r"Rank is the point rank of the median with its 95\% bootstrap interval. "
+        rf"${int(b.meta['n_separated_adjacent'])}$ of the ${int(b.meta['n_adjacent'])}$ "
+        r"adjacent pairs in the point ranking are separated: the higher-ranked encoder has "
+        rf"the larger median in at least {100 * float(b.meta['separation_threshold']):g}\% "
+        r"of replicates. "
         r"$P(\text{frontier})$ is the fraction of replicates in which the encoder lies on the "
-        rf"median--{ltm} Pareto frontier; bold names mark the point-estimate "
-        rf"frontier. ${int(b.meta['n_separated_adjacent'])}$ of the "
-        rf"${int(b.meta['n_adjacent'])}$ adjacent pairs in the point ranking are separated: the "
-        r"higher-ranked encoder has the larger median in at least "
-        rf"{100 * float(b.meta['separation_threshold']):g}\% of replicates.{subsets}"
+        rf"median--{ltm} Pareto frontier. Bold names mark the frontier.{subsets}"
     )
     return _float("lccccc", header, body, caption, table_label(b.prefix))
 
@@ -300,14 +304,13 @@ def render_delta(study: Study) -> str:
         r"\textbf{Paired cluster-bootstrap intervals for $\Delta=\mcode{MaRI}-\mcode{RI}$ on "
         r"the tile benchmarks.} $\Delta$ per ranked encoder (the natural-image control is "
         r"excluded) at each benchmark's operating $k$, with its 95\% percentile interval from "
-        rf"${study.n_boot}$ replicates. Neighbours are computed once on the full cohort, as the "
-        r"benchmark does, and held fixed; the point \code{RI} and \code{MaRI} reproduce the "
-        r"published values exactly. Each replicate redraws the anchors by the stratified "
-        r"cluster draw of the per-encoder uncertainty tables, one draw shared by \code{RI}, "
-        r"\code{MaRI} and every encoder; it recomputes both as pooled ratios over the drawn "
-        r"anchors' typed neighbours and re-resolves the automatic $\tau$ as the median "
-        r"typed-neighbour distance over those anchors. Bold marks an interval that excludes "
-        r"$0$; the last row counts them."
+        rf"${study.n_boot}$ replicates. We computed neighbours once on the full cohort and kept "
+        r"them fixed across replicates, following the benchmark protocol. Each replicate "
+        r"uses the same stratified cluster resampling scheme as the per-encoder uncertainty "
+        r"tables and shares one draw of anchors across both scores and all encoders. For each "
+        r"draw, we set $\tau$ to the median typed-neighbour distance over the resampled anchors "
+        r"and recompute \code{RI} and \code{MaRI} as pooled ratios over their typed neighbours. "
+        r"Bold marks an interval that excludes $0$. The last row counts them."
     )
     # Landscape: its four benchmark columns are too wide for portrait even at \scriptsize.
     return _float(
@@ -387,12 +390,12 @@ def macros(study: Study, rank_frontier: tuple[str, ...]) -> list[str]:
             raise CaptionClaimError(f"{b.prefix}: the point median-LTM frontier is empty")
         lines.append(f"% {b.prefix}: frontier probability and separated adjacent pairs")
         for _, r in frontier.sort_values("model").iterrows():
-            lines.append(
-                _macro(
-                    f"{b.prefix}FrontierProb{macro_suffix(str(r['model']))}",
-                    num_math(float(r["p_frontier"]), 2),
-                )
-            )
+            suffix = macro_suffix(str(r["model"]))
+            probability = float(r["p_frontier"])
+            lines.append(_macro(f"{b.prefix}FrontierProb{suffix}", num_math(probability, 2)))
+            if b.prefix == "Camelyon":
+                percent = f"{100 * probability:.1f}".removesuffix(".0")
+                lines.append(_macro(f"CamelyonFrontierPct{suffix}", rf"{percent}\%"))
         lines += [
             _macro(f"{b.prefix}SeparatedAdjacentPairs", str(int(b.meta["n_separated_adjacent"]))),
             _macro(f"{b.prefix}AdjacentPairs", str(int(b.meta["n_adjacent"]))),
