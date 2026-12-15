@@ -35,6 +35,8 @@ from plotting import (
     plot_ri_mari_support,
     plot_ri_k_sweep,
 )
+from plotting.distributions import RIDGE_FILL, _draw_croma_f0, _draw_croma_ltm  # noqa: E402
+from plotting.style import CROMA_NEGATIVE_COLOR  # noqa: E402
 
 
 def _sample_k_rows() -> list[dict]:
@@ -195,6 +197,10 @@ def _sample_croma_distribution_rows(tmp_path: Path) -> list[dict]:
                 "croma": float(np.median(values)),
                 "croma_q_alpha": float(np.percentile(values, 10)),
                 "croma_alpha": 0.10,
+                # The run's tail summaries, as the benchmark records them: the share at or
+                # below zero, and (four samples, alpha = 0.1) the lowest sample.
+                "croma_f0": float(np.mean(values <= 0.0)),
+                "croma_ltm_alpha": float(np.min(values)),
                 "croma_samples_path": str(path),
             }
         )
@@ -1020,38 +1026,43 @@ def test_croma_distribution_plot_uses_no_legend_and_ranks_rows(monkeypatch, tmp_
     assert model_label_order == ["Virchow2", "CONCH", "UNI"]
 
 
-def test_croma_distribution_plot_emits_summary_annotations(monkeypatch, tmp_path: Path) -> None:
+def test_croma_distribution_plot_prints_no_numbers_and_no_title(
+    monkeypatch, tmp_path: Path
+) -> None:
+    """Values are drawn, never printed; the caption, not the figure, carries the title.
+
+    An earlier side panel printed pooled CRoMa, Q10 and %<0 beside each ridge: the numbers
+    duplicated the results table and cluttered the rows. Panels b and c draw F(0) and LTM
+    as bars and dots instead, so the axes carry only the model names, and the header only
+    the panel letters, the red/blue key and the panel titles.
+    """
+    import re
+
     import matplotlib.axes
     import matplotlib.figure
-    import matplotlib.text
 
-    annotation_texts: list[str] = []
-    titles: list[str] = []
+    axes_texts: list[str] = []
     figure_texts: list[str] = []
-    title_y_positions: list[float] = []
-    subtitle_y_positions: list[float] = []
+    titles: list[str] = []
     original_text = matplotlib.axes.Axes.text
-    original_suptitle = matplotlib.figure.Figure.suptitle
     original_figure_text = matplotlib.figure.Figure.text
+    original_suptitle = matplotlib.figure.Figure.suptitle
 
     def spy_text(self, x, y, s, *args, **kwargs):
-        annotation_texts.append(str(s))
+        axes_texts.append(str(s))
         return original_text(self, x, y, s, *args, **kwargs)
-
-    def spy_suptitle(self, t, *args, **kwargs):
-        titles.append(str(t))
-        title_y_positions.append(float(kwargs.get("y", 0.98)))
-        return original_suptitle(self, t, *args, **kwargs)
 
     def spy_figure_text(self, x, y, s, *args, **kwargs):
         figure_texts.append(str(s))
-        if "sorted by CRoMa" in str(s):
-            subtitle_y_positions.append(float(y))
         return original_figure_text(self, x, y, s, *args, **kwargs)
 
+    def spy_suptitle(self, t, *args, **kwargs):
+        titles.append(str(t))
+        return original_suptitle(self, t, *args, **kwargs)
+
     monkeypatch.setattr(matplotlib.axes.Axes, "text", spy_text)
-    monkeypatch.setattr(matplotlib.figure.Figure, "suptitle", spy_suptitle)
     monkeypatch.setattr(matplotlib.figure.Figure, "text", spy_figure_text)
+    monkeypatch.setattr(matplotlib.figure.Figure, "suptitle", spy_suptitle)
 
     plot_croma_sample_distributions(
         rows=_sample_croma_distribution_rows(tmp_path),
@@ -1059,19 +1070,12 @@ def test_croma_distribution_plot_emits_summary_annotations(monkeypatch, tmp_path
         results_dir=tmp_path,
     )
 
-    # The pooled CRoMa / Q10 / %<0 side panel was removed: CRoMa and F(0) are table
-    # columns, and the numbers only added clutter beside the ridgelines.
-    joined = "\n".join(annotation_texts)
-    assert "Q10" not in joined
-    assert "%<0" not in joined
-    assert not any(text.endswith("%") for text in annotation_texts)
-    # Only the model labels are drawn onto the axes.
-    assert set(annotation_texts) == {"Virchow2", "CONCH", "UNI"}
-    assert "Per-sample CRoMa distributions" in titles
-    assert any("sorted by CRoMa" in text for text in figure_texts)
-    assert len(title_y_positions) == 1
-    assert len(subtitle_y_positions) == 1
-    assert title_y_positions[0] - subtitle_y_positions[0] >= 0.045
+    assert set(axes_texts) == {"Virchow2", "CONCH", "UNI"}
+    assert not titles
+    assert {"a", "b", "c"} <= set(figure_texts)
+    assert any("confounder-dominant" in text for text in figure_texts)
+    assert any("biology-dominant" in text for text in figure_texts)
+    assert not any(re.search(r"\d\.\d|%", text) for text in axes_texts + figure_texts)
 
 
 def test_croma_distribution_plot_frames_the_full_margin_domain(tmp_path: Path) -> None:
@@ -1097,25 +1101,122 @@ def test_croma_distribution_plot_frames_the_full_margin_domain(tmp_path: Path) -
 
 
 def test_croma_distribution_bands_are_physically_constant_across_rosters() -> None:
-    """The title and x-label bands keep a fixed size in inches, not in figure fractions.
+    """The header and x-axis bands keep a fixed size in inches, not in figure fractions.
 
-    The ridgeline grows one row per model, so the figure is 3.5in tall for the 4 slide
-    encoders and ~10.3in for the 21 tile encoders. A fixed *fractional* bottom margin
-    that clears the x-label on the tall figure leaves only ~0.26in on the short one,
-    which clipped the "Per-sample CRoMa" label off the slide-level figures entirely.
+    The figure grows one row per model: under 3in for the 5 slide encoders, over 7in for
+    the 28 tile rows. A fixed *fractional* bottom margin that clears the x-label on the
+    tall figure clipped the "Per-sample CRoMa" label off the slide-level figure entirely.
     """
-    short = _ridgeline_figure_height(4)
-    tall = _ridgeline_figure_height(21)
-    assert short == 3.5
-    assert tall > 10.0
+    short = _ridgeline_figure_height(5)
+    tall = _ridgeline_figure_height(28)
+    assert short < 3.0
+    assert tall > 7.0
+    # Each further model adds exactly one row pitch.
+    assert _ridgeline_figure_height(29) - tall == pytest.approx(tall - _ridgeline_figure_height(27))
 
     for height in (short, tall):
         bands = _ridgeline_bands(height)
         # Reserved bands, converted back to inches, stay constant.
-        assert bands["bottom"] * height == pytest.approx(0.52)
-        assert (1.0 - bands["top"]) * height == pytest.approx(0.60)
-        # Subtitle sits below the title and above the axes, at both heights.
-        assert bands["title_y"] > bands["subtitle_y"] > bands["top"]
+        assert bands["bottom"] * height == pytest.approx(0.42)
+        assert (1.0 - bands["top"]) * height == pytest.approx(0.34)
+        # The header line sits inside the header band, above the panels.
+        assert 1.0 > bands["header_y"] > bands["top"]
+
+
+def test_no_ridge_reaches_the_row_above(tmp_path: Path) -> None:
+    """Every ridge stays inside its own row, however narrow its distribution.
+
+    A narrow distribution has a tall density peak. Under one shared density scale it would
+    either rise into the row above or flatten every other ridge; each ridge is instead
+    scaled to its own peak, which fills exactly ``RIDGE_FILL`` (< 1) of its row.
+    """
+    import matplotlib.pyplot as plt
+
+    rng = np.random.default_rng(0)
+    by_model = {
+        "Narrow": 0.10 + 0.01 * rng.standard_normal(400),
+        "Wide": rng.uniform(-0.8, 0.8, 400),
+        "Middle": 0.2 * rng.standard_normal(400),
+    }
+    rows = []
+    for model, values in by_model.items():
+        path = layout.sample_distribution_path(tmp_path, "croma", model)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.save(path, values)
+        rows.append({"model": model, "croma": float(np.median(values))})
+    model_data = _load_croma_sample_rows(rows, results_dir=tmp_path)
+
+    fig, ax = plt.subplots()
+    try:
+        _draw_croma_sample_distributions(ax, model_data)
+        # Each ridge is two fills (either side of zero) rising from an integer baseline.
+        heights: dict[int, float] = {}
+        for collection in ax.collections:
+            for fill in collection.get_paths():
+                ys = fill.vertices[:, 1]
+                base = int(round(float(ys.min())))
+                heights[base] = max(heights.get(base, 0.0), float(ys.max()) - base)
+    finally:
+        plt.close(fig)
+
+    assert RIDGE_FILL < 1.0
+    assert sorted(heights) == [0, 1, 2]
+    for height in heights.values():
+        assert height == pytest.approx(RIDGE_FILL, abs=1e-9)
+
+
+def _tail_panel_marks(model_data: list[dict]) -> tuple[list[float], list[float]]:
+    """F(0) bar widths and LTM dot positions, top row first, as panels b and c draw them."""
+    import matplotlib.colors as mcolors
+    import matplotlib.pyplot as plt
+
+    fig, (ax_b, ax_c) = plt.subplots(1, 2)
+    try:
+        _draw_croma_f0(ax_b, model_data)
+        _draw_croma_ltm(ax_c, model_data)
+        bars = [
+            p for p in ax_b.patches if mcolors.same_color(p.get_facecolor(), CROMA_NEGATIVE_COLOR)
+        ]
+        bars.sort(key=lambda p: -p.get_y())
+        dots = np.vstack([c.get_offsets() for c in ax_c.collections])
+        dots = dots[np.argsort(-dots[:, 1])]
+    finally:
+        plt.close(fig)
+    return [b.get_width() for b in bars], [float(x) for x in dots[:, 0]]
+
+
+def test_tail_panels_draw_the_recorded_f0_and_ltm_in_rank_order(tmp_path: Path) -> None:
+    """Panels b and c draw the run's own ``croma_f0`` and ``croma_ltm_alpha``, row for row.
+
+    They are the values the results tables print, never recomputed from the arrays, and
+    each lands on its own model's row, the best-ranked model on top.
+    """
+    rows = _sample_croma_distribution_rows(tmp_path)
+    recorded = {row["model"]: row for row in rows}
+    model_data = _load_croma_sample_rows(rows, results_dir=tmp_path)
+    ranked = [d["model"] for d in model_data]
+    assert ranked == ["Virchow2", "CONCH", "UNI"]
+
+    f0_bars, ltm_dots = _tail_panel_marks(model_data)
+
+    assert f0_bars == pytest.approx([recorded[m]["croma_f0"] for m in ranked])
+    assert ltm_dots == pytest.approx([recorded[m]["croma_ltm_alpha"] for m in ranked])
+
+
+def test_a_row_without_tail_summaries_keeps_its_ridge(tmp_path: Path) -> None:
+    """A row that never recorded F(0) or LTM draws no bar or dot, but keeps its ridge."""
+    rows = _sample_croma_distribution_rows(tmp_path)
+    for key in ("croma_f0", "croma_ltm_alpha"):
+        rows[0].pop(key)  # Virchow2, the top row
+    model_data = _load_croma_sample_rows(rows, results_dir=tmp_path)
+
+    f0_bars, ltm_dots = _tail_panel_marks(model_data)
+    out_path = tmp_path / "croma_sample_distributions.png"
+    plot_croma_sample_distributions(rows=rows, out_path=out_path, results_dir=tmp_path)
+
+    assert [d["model"] for d in model_data] == ["Virchow2", "CONCH", "UNI"]
+    assert len(f0_bars) == len(ltm_dots) == 2
+    assert _png_export_path(out_path).exists()
 
 
 def test_croma_distribution_plot_renders_without_q_alpha(tmp_path: Path) -> None:

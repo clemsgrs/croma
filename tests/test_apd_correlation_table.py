@@ -68,8 +68,6 @@ def _frame():
         0.8202,
         0.9659,
     ]
-    at = (frame.target == "nipd_id") & (frame.metric == "croma") & (frame.scope == "pcabiop")
-    frame.loc[at, ["spearman", "ci_lo", "ci_hi", "perm_p"]] = [0.9, 0.1111, 1.0, 10 / 120]
     at = (frame.target == "nipd_id") & (frame.metric == "croma_f0_given_croma")
     frame.loc[at & (frame.scope == "tolkach"), ["spearman", "ci_lo", "ci_hi", "q_bh"]] = [
         -0.614,
@@ -102,12 +100,12 @@ def test_every_tile_cell_carries_rho_its_interval_and_q():
     assert r"$-0.61$\,{\scriptsize$[-0.83, -0.25]$; $q{=}0.01$}" in partial
 
 
-def test_pcabiop_is_a_descriptive_column_with_an_exact_p_and_no_q():
-    tex = gaf.build_table(_Apd(corr=_frame()), design="encoder")
-    assert r" & Metric & Camelyon & TCGA-4x4 & Tolkach-ESCA & PCaBiop \\" in tex
-    line = _line(tex, r"\multirow{7}{*}{\code{nIPD}$_\mathrm{ID}$}")
-    assert line.split(" & ")[-1] == r"$0.90$\,{\scriptsize$[0.11, 1.00]$; $p{=}0.08$} \\"
-    assert _line(tex, r"$\mcode{LTM}_{10}\,|\,$median").endswith(r"& --- \\")
+def test_table_contains_only_the_three_tile_benchmarks():
+    tex = gaf.build_table(_Apd(corr=_frame()))
+    assert _line(tex, " & Metric & ") == r" & Metric & Camelyon & TCGA-4x4 & Tolkach-ESCA \\"
+    data_rows = [line for line in tex.splitlines() if " & " in line]
+    assert all(line.count(" & ") == 4 for line in data_rows)
+    assert "PCaBiop" not in tex
 
 
 def test_the_tail_rows_are_plain_and_partial_under_nipd_id_only():
@@ -123,12 +121,11 @@ def test_the_tail_rows_are_plain_and_partial_under_nipd_id_only():
 
 def test_the_caption_states_family_replicates_permutations_design_and_panel():
     tex = gaf.build_table(_Apd(corr=_frame()), design="encoder")
-    assert "family of the $36$ tile-benchmark associations shown" in tex
+    assert "across all $36$ tests ($12$ per tile benchmark)." in tex
     assert "$2000$ replicates" in tex
     assert "$10000$ permutations" in tex
-    assert "all $120$ orderings" in tex
     assert "encoder-bootstrap intervals" in tex
-    assert "over this panel of encoders" in tex
+    assert "the encoders of this table with replacement" in tex
     assert "Freedman--Lane" in tex
 
 

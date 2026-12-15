@@ -131,7 +131,8 @@ def test_tolkach_resamples_cases_within_centres_and_tcga_2x2_balances_its_subset
     )
     assert "the $43$ cases with replacement within their $3$ centre strata" in tolkach
     tcga = unc.render_benchmark(_benchmark("TcgaTwoByTwo", n_subsets=94), 2000)
-    assert "the median of the $94$ paired subsets' medians" in tcga
+    assert "recompute the median within each of the $94$ paired subsets" in tcga
+    assert "take the median of those $94$ values" in tcga
     assert "paired subsets" not in unc.render_benchmark(_benchmark("Camelyon"), 2000)
 
 
@@ -195,6 +196,17 @@ def test_macros_quote_the_frontier_members_separations_and_delta_counts():
     assert r"\newcommand{\TcgaTwoByTwoDeltaNRanked}{2}" in lines
 
 
+def test_camelyon_frontier_percentages_use_the_bootstrap_frequencies():
+    study = _study()
+    table = study.benchmark("Camelyon").table
+    table["on_frontier"] = True
+    table["p_frontier"] = [0.999, 0.7085, 1.0]
+    lines = unc.macros(study, rank_frontier=("Beta",))
+    assert r"\newcommand{\CamelyonFrontierPctBeta}{99.9\%}" in lines
+    assert r"\newcommand{\CamelyonFrontierPctAlpha}{70.9\%}" in lines
+    assert r"\newcommand{\CamelyonFrontierPctGamma}{100\%}" in lines
+
+
 def test_a_rank_frontier_member_the_study_never_scored_fails():
     with pytest.raises(CaptionClaimError, match="Delta"):
         unc.macros(_study(), rank_frontier=("Delta",))
@@ -238,7 +250,8 @@ def test_results_captions_point_to_their_benchmarks_uncertainty_table():
 
     clause = grt.uncertainty_clause(by_prefix("Tolkach"))
     assert r"Supplementary Table~\ref{tab:bootstrap-uncertainty-tolkach}" in clause
-    assert "rank" in clause
+    assert r"median, $F(0)$ and $\mcode{LTM}_{10}$" in clause
+    assert "rank" not in clause
     # prostate-shift-binary is not in the uncertainty study: no pointer, no dangling \ref.
     assert grt.uncertainty_clause(by_prefix("Prostate")) == ""
 

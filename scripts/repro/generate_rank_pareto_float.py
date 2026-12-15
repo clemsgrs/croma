@@ -41,8 +41,8 @@ def build(rp: RankPareto | None = None) -> str:
         r"$\mcode{LTM}_{10}$ (rank $1$ = mildest tail). The axes show the mean rank across benchmarks,",
         r"with lower (=better) ranks plotted toward the upper-right corner. Ringed points form the",
         r"Pareto frontier, while shaded points are dominated on both axes.",
-        r"Point fill encodes the mean rank by biological $k$-NN balanced accuracy (darker = better;",
-        r"colour bar), since raw accuracy is not commensurable across benchmarks.",
+        r"Darker points indicate a better mean rank for biological $k$-NN balanced accuracy",
+        r"(see colour bar). We use ranks because raw accuracies are not directly comparable across benchmarks.",
         rf"$\dagger$ marks the {len(exposed)} TCGA-exposed encoders.",
     ]) + "}"
 

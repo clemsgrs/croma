@@ -880,6 +880,7 @@ class TestPaperValues:
         import generate_paper_values as values
         import generate_sample_shortcut_floats
         import generate_supp_rank_table
+        import generate_tail_fraction_table
 
         # Every block before this one reads the live runs and other studies, some relative to
         # the repository rather than ``root``, and most raise rather than skip without them.
@@ -892,6 +893,7 @@ class TestPaperValues:
         monkeypatch.setattr(values, "_uncertainty_block", lambda data: [])
         monkeypatch.setattr(_panel_macros, "panel_macros", lambda root: [])
         monkeypatch.setattr(generate_supp_rank_table, "macros", lambda root: [])
+        monkeypatch.setattr(generate_tail_fraction_table, "macros", lambda root: [])
         monkeypatch.setattr(values, "_load_finetune_pair_macros", lambda root: [])
         monkeypatch.setattr(generate_sample_shortcut_floats, "macros", lambda root: [])
         monkeypatch.setattr(_exposure, "build", lambda root: SimpleNamespace(macros=[]))

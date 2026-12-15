@@ -366,6 +366,27 @@ class TestMacros:
         assert r"\newcommand{\NipdAurocAgreementOodTolkach}{0.00}" in lines
         assert sum(r"\NipdAurocAgreement" in line for line in lines) == 8
 
+    def test_tolkach_held_out_endpoint_summary(self, study):
+        import generate_paper_values as gpv
+
+        planted = _planted(
+            study, {("tolkach", "ood", "nipd_auroc", "nipd_balacc"): dict(ci_lo=-0.21, ci_hi=0.68)}
+        )
+        rows = pd.DataFrame(
+            [
+                ("tolkach", "ood", False, -0.010, 0.0),
+                ("tolkach", "ood", False, -0.011, 0.0),
+                ("tolkach", "ood", False, 0.0, -0.011),
+                ("tolkach", "ood", True, 0.0, 0.0),
+                ("tolkach", "id", False, 0.0, 0.0),
+                ("camelyon", "ood", False, 0.0, 0.0),
+            ],
+            columns=["dataset", "regime", "control", "nipd_auroc", "nipd_balacc"],
+        )
+        lines = gpv._nipd_auroc_macros(basis.NipdAuroc(rows, planted.corr))
+        assert r"\newcommand{\TolkachOodEndpointAgreementCi}{$-0.21$ to $0.68$}" in lines
+        assert r"\newcommand{\TolkachOodBothWithinOnePct}{1}" in lines
+
     def test_in_domain_croma_rho_with_its_interval_and_q_or_exact_p(self, study):
         import generate_paper_values as gpv
 

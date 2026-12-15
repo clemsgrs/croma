@@ -21,6 +21,13 @@ pytest.importorskip("docutils")
 import resultstable as rt  # noqa: E402
 
 
+def test_cohort_table_displays_support_as_a_plain_percentage():
+    support = next(c for c in rt.COHORT_COLUMNS if c.key == "support")
+    rows = [{"is_control": "false", "support": "0.4"}]
+    best = rt._best_values(rows, [support])
+    assert support.render(rows[0], best) == "40.0%"
+
+
 def test_exposure_row_classes_tints_exposed_rows_only():
     """The tint is binary, matching the paper's dagger: exposed rows are marked, the
     rest are the unmarked default. Colour alone carries no text, so the tinted class

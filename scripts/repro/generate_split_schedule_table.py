@@ -6,10 +6,6 @@ only tested on; per split, how biased the training set is and how large each of 
 is. Every number comes from ``_split_schedule``, which runs the study's own schedule and the
 library sweep's own slicing over the APD metadata, so nothing here is arithmetic of its own.
 
-The probe itself is the vendored PathoROB one; its settings are stated once, in the
-caption. ``C_GRID`` restates the regularisation grid that code builds inline, and a test
-holds the two together.
-
 ``--tiles-per-slide camelyon=30`` (repeatable) renders the same table for a reduced-tile
 variant of the sweep, under its own ``--label`` and ``--out``. The default table runs that
 override at every reduced level the probe records were run at (``REDUCED_TILES``) and lists
@@ -88,8 +84,9 @@ def _protocol_panel(rows: list[Schedule]) -> list[str]:
         r"\hline",
     ]
     for s in rows:
+        tiles = "--" if s.rows_per_slide == 1 else str(s.tiles_per_slide)
         lines.append(
-            f"{_name(s)} & {s.tiles_per_slide} & {s.n_classes} & "
+            f"{_name(s)} & {tiles} & {s.n_classes} & "
             f"{_pool(s.id_pool, '4.2cm')} & {_pool(s.ood_pool, '4.2cm')} & "
             rf"{s.replicates} ({s.seed}) \\[2pt]"
         )
@@ -171,11 +168,11 @@ def _reduced_sentence(rows: list[Schedule]) -> str:
     if not rows:
         return ""
     return (
-        r" \textbf{c,} The reduced-tile sweeps of Table~\ref{tab:low-data}: the slides, "
-        r"splits and held-out test sets of panel~b, with each training slide contributing the "
-        r"stated number of tiles, drawn once per replicate and kept at every split, and each "
-        r"cell's validation slice shrunk by the same factor, rounded down but never below one "
-        r"row. Training and validation sizes span the splits."
+        r" \textbf{c,} The reduced-tile sweeps in Table~\ref{tab:low-data} use the same slides, "
+        r"splits and held-out test sets as panel~b. For each training slide, we drew the stated "
+        r"number of tiles once per replicate and used them at every split. We reduced the number "
+        r"of validation tiles by the same factor within each class and centre, rounding down but "
+        r"retaining at least one tile wherever the full sweep had validation tiles."
     )
 
 
@@ -229,26 +226,21 @@ def _continued(label: str, reduced: list[Schedule]) -> str:
 
 
 def _caption(rows: list[Schedule], reduced: list[Schedule], label: str = LABEL) -> str:
-    low, high, n = C_GRID
     return (
         r"\textbf{Confounder-biased probe schedules.}" + _continued(label, reduced) + " "
-        r"Each schedule walks the in-domain "
-        r"training set from a balanced centre$\times$class composition (split~0, Cramér's "
-        r"$V{=}0$) to a fully confounded one ($V{=}1$) at a constant training size, while "
-        r"the held-out test sets stay fixed. \textbf{a,} Per benchmark: tiles per slide; the "
-        r"number of biological classes $K$ (chance $\pi{=}1/K$); the in-domain (ID) centres "
-        r"the probe is trained, validated and tested on, and the out-of-domain (OOD) "
-        r"centres it is only tested on; and the number of replicates and their seed. "
-        r"\textbf{b,} Per split: Cramér's $V$ of the training centre$\times$class counts; "
-        r"training slides per favourable (shortcut-opposing) and unfavourable "
-        r"(shortcut-aligned) cell; the training and validation set sizes in tiles; and the "
-        r"ID test slides per cell." + _types_sentence(rows) + _case_sentence(rows)
+        r"Each schedule walks the in-domain training set from a balanced centre$\times$class "
+        r"composition (split~0, Cramér's $V{=}0$) to a fully confounded one ($V{=}1$) at a "
+        r"constant training size, while the held-out test sets stay fixed. \textbf{a,} Per "
+        r"benchmark: tiles per slide. The number of biological classes $K$ (chance "
+        r"$\pi{=}1/K$). The in-domain (ID) centres the probe is trained, validated and tested "
+        r"on, and the out-of-domain (OOD) centres it is only tested on. The last column gives the number of "
+        r"replicates and their seed. \textbf{b,} For each split, we report Cramér's $V$ for the training centre$\times$class counts and the "
+        r"number of training slides per favourable (shortcut-opposing) and unfavourable "
+        r"(shortcut-aligned) cell. We also give the training and validation set sizes in tiles "
+        r"and the number of ID test slides per cell."
+        + _types_sentence(rows) + _case_sentence(rows)
         + _slide_level_sentence(rows) + _reduced_sentence(reduced)
-        + r" The probe is an L2-regularised logistic regression with scikit-learn defaults. "
-        rf"Its inverse regularisation strength is chosen from {n} log-spaced values in "
-        rf"$[10^{{{low}}}, 10^{{{high}}}]$ by validation balanced accuracy, and the probe is "
-        r"refitted on the training set at that value. Every test set is scored by balanced "
-        r"accuracy."
+        + r" Every test set is scored by balanced accuracy."
     )
 
 
@@ -303,7 +295,10 @@ def build(
     note = _footnote(rows)
     if note:
         lines += ["", r"\vspace{3pt}", rf"\parbox{{\linewidth}}{{\footnotesize {note}}}"]
+    low, high, n = C_GRID
     lines += [
+        rf"% The probe's inverse regularisation strength is chosen from {n} log-spaced values "
+        rf"in $[10^{{{low}}}, 10^{{{high}}}]$ by validation balanced accuracy.",
         rf"\caption{{{_caption(rows, reduced, label)}}}",
         rf"\label{{{label}}}",
         r"\end{table}",

@@ -40,7 +40,6 @@ for _p in (REPO / "src", HERE, HERE / "apd"):
         sys.path.insert(0, str(_p))
 
 import probe_records  # noqa: E402
-import tile_colour  # noqa: E402
 
 from croma.metrics.bootstrap import (  # noqa: E402
     BootstrapCI,
@@ -306,9 +305,8 @@ def bootstrap_aurocs(
     """Within-cell AUROCs of several predictors for one event, on one shared cluster draw.
 
     ``predictors`` maps a name to ``(score, strata)``: the score whose AUROC is wanted and
-    the cells its pairs are formed in (the class x centre cells, or a finer partition such
-    as cell x colour quintile). Every replicate is one draw of the stratified slide-cluster
-    bootstrap (``croma.metrics.bootstrap.cluster_bootstrap_draws``, slides resampled within
+    the strata within which pairs are formed. Every replicate is one stratified slide-cluster
+    bootstrap draw (``croma.metrics.bootstrap.cluster_bootstrap_draws``, slides resampled within
     ``cells`` so no replicate loses a cell), applied to every predictor alike, so the CI of
     a difference ``(a, b)`` -- ``AUROC_a - AUROC_b`` -- is paired.
     """
@@ -373,26 +371,6 @@ def within_cell_spearman(x, y, cells, *, z=None) -> float:
     return total / weight if weight else float("nan")
 
 
-#: Colour-confidence bins per cell for the colour-conditional AUROC.
-COLOUR_BINS = 5
-
-
-def colour_strata(confidence, cells, *, bins: int = COLOUR_BINS) -> np.ndarray:
-    """Each row's cell refined by its colour-confidence quintile *within that cell*.
-
-    Rows are ranked by confidence inside their cell, ties broken by row order, and cut into
-    ``bins`` near-equal groups labelled ``"<cell> | q1"`` (least centre-typical colour) to
-    ``"<cell> | q<bins>"``. Pairing CRoMa's AUROC within these strata asks whether it still
-    separates flips from non-flips among tiles whose colour is equally centre-typical.
-    """
-    confidence = pd.Series(np.asarray(confidence, dtype=float))
-    cells = pd.Series(np.asarray(cells).astype(str))
-    rank = confidence.groupby(cells).rank(method="first") - 1
-    size = cells.map(cells.value_counts())
-    quantile = (rank * bins // size).astype(int) + 1
-    return (cells + " | q" + quantile.astype(str)).to_numpy()
-
-
 #: Fewer flipped samples than this and an encoder's AUROCs get no interval and no verdict.
 MIN_FLIPPED = 10
 
@@ -412,15 +390,14 @@ def encoder_summary(frame: pd.DataFrame, *, n_boot: int = N_BOOT, seed: int = BO
     """One encoder's row of the study: flip counts, within-cell AUROCs, paired differences, rho.
 
     ``frame`` holds the encoder's held-out rows (``join_targets``) plus ``bio_margin`` and
-    ``purity``, and for a tile cohort ``colour_confidence`` and ``colour_stratum`` (cell x
-    within-cell colour-confidence quintile). The AUROCs are for ``flipped`` among the rows
+    ``purity``. The AUROCs are for ``flipped`` among the rows
     the balanced probe never got wrong (``e0 == 0``): a row it already got wrong cannot be
     flipped, and counting it as a non-flip would reward a predictor for flagging intrinsic
     difficulty instead of the shortcut. Their intervals, and those of the paired differences
     CRoMa - baseline, come from one shared stratified slide-cluster draw
     (``bootstrap_aurocs``) and are left out (``nan``) below ``MIN_FLIPPED`` flips. The
-    within-cell Spearman rho of CRoMa with the margin drop, plain and given the V = 0 margin,
-    and with the colour centre-confidence, is over every held-out row.
+    within-cell Spearman correlations of CRoMa with the margin drop use every held-out
+    row, both before and after adjustment for the V = 0 margin.
     """
     population = frame[frame["e0"] == 0]
     event = population["flipped"].to_numpy(dtype=bool)
@@ -429,13 +406,6 @@ def encoder_summary(frame: pd.DataFrame, *, n_boot: int = N_BOOT, seed: int = BO
         name: (sign * population[column].to_numpy(dtype=float), cells)
         for name, (column, sign) in PREDICTORS.items()
     }
-    colour = "colour_confidence" in frame
-    if colour:
-        predictors["colour"] = (population["colour_confidence"].to_numpy(dtype=float), cells)
-        predictors["croma_given_colour"] = (
-            -population["croma_m5"].to_numpy(dtype=float),
-            population["colour_stratum"].to_numpy(),
-        )
     n_flipped = int(event.sum())
     summary = {
         "n_held_out": int(len(frame)),
@@ -471,10 +441,6 @@ def encoder_summary(frame: pd.DataFrame, *, n_boot: int = N_BOOT, seed: int = BO
     summary["rho_drop_given_margin0"] = within_cell_spearman(
         croma, frame["margin_drop"], all_cells, z=frame["margin0"]
     )
-    if colour:
-        summary["rho_croma_colour"] = within_cell_spearman(
-            croma, frame["colour_confidence"], all_cells
-        )
     return summary
 
 
@@ -510,7 +476,6 @@ def analyse_encoder(
     *,
     k: int,
     m: int = CROMA_HEADLINE_M,
-    colour_confidence=None,
     n_boot: int = N_BOOT,
     seed: int = BOOT_SEED,
 ) -> tuple[pd.DataFrame, dict]:
@@ -519,9 +484,7 @@ def analyse_encoder(
     ``features`` holds the encoder's embeddings in the record's ID-row order (see
     ``align_rows``). Both baselines are computed over every ID row -- the tiles the run
     scored -- with the biology-only margin at averaging radius ``m`` (the headline CRoMa's)
-    and centre purity at the run's operating ``k``. ``colour_confidence``, also in ID-row
-    order, adds the colour predictors; its quintiles are taken within each cell over every
-    ID row.
+    and centre purity at the run's operating ``k``.
     """
     frame = join_targets(record, per_sample)
     labels = record["id_label"].astype(str)
@@ -530,11 +493,6 @@ def analyse_encoder(
     rows = frame["row"].to_numpy()
     frame["bio_margin"] = biology_only_margin(features, labels, slides, m=m)[rows]
     frame["purity"] = centre_purity(features, centres, slides, k=k)[rows]
-    if colour_confidence is not None:
-        confidence = np.asarray(colour_confidence, dtype=float)
-        strata = colour_strata(confidence, np.char.add(np.char.add(labels, " | "), centres))
-        frame["colour_confidence"] = confidence[rows]
-        frame["colour_stratum"] = strata[rows]
     return frame, encoder_summary(frame, n_boot=n_boot, seed=seed)
 
 
@@ -561,15 +519,10 @@ def centre_purity(features, centres, group_ids, *, k: int) -> np.ndarray:
 # The study: every encoder of each cohort's run, against its full-tile probe records.
 # --------------------------------------------------------------------------------------
 
-#: The cohorts and whether each is a tile cohort with colour statistics. PCaBiop's units
-#: are slides: it is reported descriptively, without colour.
-COHORTS = {"camelyon": True, "tcga_4x4": True, "pcabiop": False}
+COHORTS = ("camelyon", "tcga_4x4", "pcabiop")
 
 #: Where the study writes: one directory per cohort, never inside a run directory.
 OUT_DIR = REPO / "output" / "studies" / "sample-shortcut"
-
-#: Seed of the colour classifier's fold assignment.
-COLOUR_SEED = 0
 
 
 def _sha256(path: Path) -> str:
@@ -649,7 +602,6 @@ def _encoder_job(job: dict) -> tuple[pd.DataFrame, dict]:
         job["per_sample"],
         features,
         k=job["k"],
-        colour_confidence=job["colour_confidence"],
         n_boot=job["n_boot"],
         seed=job["seed"],
     )
@@ -675,8 +627,6 @@ SAMPLE_COLUMNS = (
     "croma_m5",
     "bio_margin",
     "purity",
-    "colour_confidence",
-    "colour_stratum",
 )
 
 
@@ -687,8 +637,7 @@ def run_cohort(
 
     Writes ``encoders.csv`` (one summary row per encoder), ``samples.csv.gz`` (every
     encoder's held-out rows with all predictors) and ``cohort.json`` (cohort-level counts,
-    the colour classifier's balanced accuracy, the constants, and the sha256 of every input
-    and output file). A tile cohort also caches its colour statistics in ``colour.csv``.
+    study settings, and the SHA-256 hashes of the study inputs and outputs).
     """
     import layout
     import views
@@ -713,30 +662,6 @@ def run_cohort(
     cohort_dir = Path(out_dir) / cohort
     cohort_dir.mkdir(parents=True, exist_ok=True)
 
-    colour_confidence = None
-    colour_info = {}
-    inputs = {}
-    if COHORTS[cohort]:
-        stats = tile_colour.cohort_colour_stats(
-            first["id_sample_id"], first["id_image_path"], cohort_dir / "colour.csv", workers=jobs
-        )
-        classifier = tile_colour.colour_centre_classifier(
-            stats[list(tile_colour.FEATURES)],
-            first["id_confounder"].astype(str),
-            first["id_group_id"].astype(str),
-            seed=COLOUR_SEED,
-        )
-        colour_confidence = classifier.confidence
-        colour_info = {
-            "colour_balanced_accuracy": classifier.balanced_accuracy,
-            "colour_folds": tile_colour.CLASSIFIER_FOLDS,
-            "colour_seed": COLOUR_SEED,
-            "tissue_od_threshold": tile_colour.TISSUE_OD_THRESHOLD,
-            "n_tissue_fallback": int(stats["tissue_fallback"].sum()),
-            "colour_bins": COLOUR_BINS,
-        }
-        inputs[_relative(cohort_dir / "colour.csv")] = _sha256(cohort_dir / "colour.csv")
-
     work = [
         {
             "cohort": cohort,
@@ -746,7 +671,6 @@ def run_cohort(
             "rows": rows,
             "per_sample": per_sample[per_sample["model"] == model],
             "k": run.k[model],
-            "colour_confidence": colour_confidence,
             "n_boot": n_boot,
             "seed": BOOT_SEED,
         }
@@ -775,6 +699,7 @@ def run_cohort(
     )
 
     spec = view.spec
+    inputs = {}
     for path in [
         run.metrics_csv,
         run.per_sample_csv,
@@ -797,7 +722,6 @@ def run_cohort(
         "n_boot": n_boot,
         "boot_seed": BOOT_SEED,
         "croma_m": CROMA_HEADLINE_M,
-        **colour_info,
         "outputs": {
             name: _sha256(cohort_dir / name) for name in ("encoders.csv", "samples.csv.gz")
         },

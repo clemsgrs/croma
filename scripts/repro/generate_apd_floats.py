@@ -6,7 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from _apd import SLIDE_DATASET, Apd, FIGURE_DATASETS, load  # noqa: E402
+from _apd import Apd, FIGURE_DATASETS, load  # noqa: E402
 from _paper_tables import CaptionClaimError, landscape_table  # noqa: E402
 
 FIGURE_OUT = Path("paper/sections/results_figure_apd.tex")
@@ -58,18 +58,14 @@ def _significance(symbol: str, value: float) -> str:
 
 
 def _cell(apd: Apd, target: str, metric: str, scope: str, design: str) -> str:
-    """rho, its 95% interval, and q (tile benchmarks) or the exact p (PCaBiop)."""
-    if scope == SLIDE_DATASET and metric.endswith("_given_croma"):
-        return "---"
+    """Tile-benchmark correlation, its 95% interval and its adjusted q value."""
     row = apd.row(target, metric, scope)
     lo, hi = row["ci_lo"], row["ci_hi"]
     if design == "two-level" and metric == "croma" and target.startswith("nipd_"):
-        if scope != SLIDE_DATASET:
-            lo, hi = row["two_level_lo"], row["two_level_hi"]
-    if bool(row["in_bh_family"]):
-        test = _significance("q", float(row["q_bh"]))
-    else:
-        test = _significance("p", float(row["perm_p"]))
+        lo, hi = row["two_level_lo"], row["two_level_hi"]
+    if not row["in_bh_family"]:
+        raise CaptionClaimError(f"{target}, {metric}, {scope} is outside the table's BH family")
+    test = _significance("q", float(row["q_bh"]))
     rho = f"${float(row['spearman']):.2f}$"
     return rf"{rho}\,{{\scriptsize$[{lo:.2f}, {hi:.2f}]$; {test}}}"
 
@@ -78,13 +74,13 @@ def _block(apd: Apd, target: str, label: str, rows: list, design: str) -> list[s
     lines = []
     for i, (row_label, metric) in enumerate(rows):
         lead = rf"\multirow{{{len(rows)}}}{{*}}{{{label}}}" if i == 0 else ""
-        cells = [_cell(apd, target, metric, s, design) for s in (*FIGURE_DATASETS, SLIDE_DATASET)]
+        cells = [_cell(apd, target, metric, s, design) for s in FIGURE_DATASETS]
         lines.append(" & ".join([lead, row_label, *cells]) + r" \\")
     return lines
 
 
 def _reference_row(apd: Apd, target: str, label: str, design: str) -> str:
-    cells = [_cell(apd, target, "croma", s, design) for s in (*FIGURE_DATASETS, SLIDE_DATASET)]
+    cells = [_cell(apd, target, "croma", s, design) for s in FIGURE_DATASETS]
     return " & ".join([label, _CROMA, *cells]) + r" \\"
 
 
@@ -92,13 +88,10 @@ def _table_caption(apd: Apd, design: str) -> str:
     family = apd.corr[apd.corr["in_bh_family"].astype(bool)]
     if set(family["scope"]) != set(FIGURE_DATASETS):
         raise CaptionClaimError(f"the BH family spans {sorted(set(family['scope']))}")
-    tile, slide = list(FIGURE_DATASETS), [SLIDE_DATASET]
-    n_boot = int(apd.single("n_boot", tile + slide))
-    n_perm = int(apd.single("n_permutations", tile))
-    if apd.single("permutation", slide) != "exact":
-        raise CaptionClaimError("the caption says PCaBiop's p is exact")
-    n_exact = int(apd.single("n_permutations", slide))
-    n_slide = apd.n(SLIDE_DATASET)
+    counts = family["scope"].value_counts()
+    per_benchmark = f" (${counts.iloc[0]}$ per tile benchmark)" if counts.nunique() == 1 else ""
+    n_boot = int(apd.single("n_boot", FIGURE_DATASETS))
+    n_perm = int(apd.single("n_permutations", FIGURE_DATASETS))
     intervals = (
         r"95\% encoder-bootstrap intervals"
         if design == "encoder"
@@ -111,27 +104,21 @@ def _table_caption(apd: Apd, design: str) -> str:
         )
     )
     return (
-        r"\caption{\textbf{Per-benchmark association between representation robustness and "
-        r"downstream shortcut susceptibility.} Spearman $\rho$ relates each representation "
+        r"\caption{\textbf{Association between representation robustness and "
+        r"downstream shortcut susceptibility on the three tile benchmarks.} Spearman $\rho$ relates each representation "
         r"metric to normalized integrated performance degradation (\code{nIPD}), the primary "
-        r"downstream reduction. Positive values indicate that more robust representations "
-        r"undergo less degradation. The in-domain arm holds acquisition groups fixed and is "
-        r"the primary mechanistic endpoint; the out-of-domain arm uses unseen acquisition "
+        r"downstream reduction. The in-domain arm holds acquisition groups fixed and is "
+        r"the primary mechanistic endpoint. The out-of-domain arm uses unseen acquisition "
         r"groups and additionally reflects distribution shift. Each tile benchmark contains "
         r"\ApdNModels{} ranked tile encoders. For each tail measure ($\mcode{LTM}_{10}$ "
         r"and $F(0)$), we report its Spearman correlation with in-domain \code{nIPD} and its "
         r"partial Spearman correlation after adjustment for median \code{CRoMa}. We used "
-        r"Freedman--Lane permutation tests for the partial correlations. Higher $F(0)$ indicates "
-        r"a larger fraction of non-positive margins, so its expected correlation with \code{nIPD} "
-        r"is negative. The final two rows repeat the \code{CRoMa} analysis "
+        r"Freedman--Lane permutation tests for the partial correlations. The final two rows repeat the \code{CRoMa} analysis "
         r"using PathoROB's original \code{APD} for continuity. "
         rf"Brackets are {intervals}, from ${n_boot}$ replicates that resample the encoders "
-        r"of this table with replacement, so they are over this panel of encoders. $q$ is the "
+        r"of this table with replacement. $q$ is the "
         r"Benjamini--Hochberg-adjusted two-sided permutation $p$ "
-        rf"(${n_perm}$ permutations) over the family of the ${len(family)}$ tile-benchmark "
-        rf"associations shown. PCaBiop's ${n_slide}$ whole-slide encoders are reported "
-        rf"descriptively, outside that family, with the exact permutation $p$ over all "
-        rf"${n_exact}$ orderings; partial correlations are not computed for them.}}"
+        rf"(${n_perm}$ permutations) across all ${len(family)}$ tests{per_benchmark}.}}"
     )
 
 
@@ -139,14 +126,14 @@ def build_table(apd: Apd, design: str = CI_DESIGN) -> str:
     if design not in DESIGNS:
         raise ValueError(f"design must be one of {DESIGNS}, not {design!r}")
     apd.assert_control_excluded()
-    labels = [*apd.benchmark_labels(), apd.slide_label]
+    labels = apd.benchmark_labels()
     # Landscape: too wide for the portrait text block at \scriptsize on the 27-encoder panel.
     body = landscape_table(
         [
             r"\centering",
             r"\scriptsize",
             r"\setlength{\tabcolsep}{3pt}",
-            r"\begin{tabular}{llccc|c}",
+            r"\begin{tabular}{llccc}",
             r"\hline",
             " & Metric & " + " & ".join(labels) + r" \\",
             r"\hline",
@@ -183,7 +170,7 @@ def _caption(dataset_label: str, n: int, *, supplementary: bool) -> str:
         )
     title = rf"\textbf{{\code{{CRoMa}} and \code{{nIPD}} on {dataset_label}.}}"
     tail = (
-        r" Corresponding \code{RI}, \code{MaRI}, and legacy \code{APD} correlations are "
+        r" Corresponding \code{RI}, \code{MaRI}, and PathoROB's original \code{APD} correlations are "
         r"reported in Table~\ref{tab:apd-correlation}."
     )
     return (
@@ -191,9 +178,9 @@ def _caption(dataset_label: str, n: int, *, supplementary: bool) -> str:
         r"held fixed) and out-of-domain evaluation (right, unseen acquisition groups). "
         r"\textbf{Top row:} normalized performance change $g(V)$ relative to the "
         r"above-chance performance at $V=0$ as the training-set "
-        rf"confounder--biology correlation increases to $V{{=}}1$; curves "
+        rf"confounder--biology correlation increases to $V{{=}}1$. Curves "
         rf"denote the ${n}$ tile encoders and error bars are 95\% $t$-intervals over "
-        r"repeated training runs. \textbf{Bottom row:} pooled \code{CRoMa}$(m{=}5)$ versus "
+        r"repeated training runs. \textbf{Bottom row:} median \code{CRoMa}$(m{=}5)$ versus "
         r"\code{nIPD}, one point per encoder. For \code{nIPD}, positive changes at sampled levels are set to zero before integration. Dashed lines mark $g(V)=0$, "
         r"$\mcode{CRoMa}=0$ and "
         rf"$\mcode{{nIPD}}=0$.{tail}}}"
@@ -234,9 +221,9 @@ def build_pcabiop_figure() -> str:
                 r"during training (left) and out-of-domain evaluation on the held-out PAR "
                 r"cohort (right). \textbf{Top row:} normalized performance change $g(V)$ "
                 r"relative to the above-chance performance at $V=0$ as the training-set "
-                r"confounder--biology correlation increases to $V=1$; curves denote the "
+                r"confounder--biology correlation increases to $V=1$. Curves denote the "
                 r"five whole-slide encoders and error bars are 95\% $t$-intervals over "
-                r"repeated training runs. \textbf{Bottom row:} pooled "
+                r"repeated training runs. \textbf{Bottom row:} median "
                 r"\code{CRoMa}$(m{=}5)$ versus \code{nIPD}, one point per encoder. For \code{nIPD}, positive changes at sampled levels are set to zero before integration. Dashed "
                 r"lines mark $g(V)=0$, $\mcode{CRoMa}=0$ and $\mcode{nIPD}=0$. Spearman "
                 r"coefficients are descriptive because the panel contains only $n=5$ "

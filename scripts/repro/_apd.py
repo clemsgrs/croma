@@ -25,9 +25,8 @@ CORRELATION_CSV = REPO / "output/studies/apd/apd_correlation.csv"
 JOINED_CSV = REPO / "output/studies/apd/apd_metrics_joined.csv"
 
 # Tile benchmarks in the downstream figures and correlation table.
-# The slide benchmark has its own figure and descriptive table column.
 FIGURE_DATASETS = ["camelyon", "tcga_4x4", "tolkach"]
-#: The slide benchmark: a descriptive column of the correlation table, outside its BH family.
+#: The slide benchmark is reported separately from the tile-benchmark BH family.
 SLIDE_DATASET = "pcabiop"
 TARGETS = [("nipd_id", "in-domain"), ("nipd_ood", "out-of-domain")]
 METRICS = ["croma", "ri", "mari"]

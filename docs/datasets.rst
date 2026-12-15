@@ -62,7 +62,10 @@ cannot be driven by an uneven cell.
    :alt: Evaluated samples per biological class and confounder combination, per benchmark.
 
    Evaluated samples per class x center cell: 5,100 tiles for Camelyon, 360 for TCGA-4×4,
-   500 for Tolkach-ESCA, and 250 slides for PCaBiop.
+   500 for Tolkach-ESCA, and 250 slides for each PCaBiop cell in both tasks.
+   The grading cohort has 3,000 biopsies across six classes at two centres.
+   At each centre, the cancer-detection subset includes all 250 benign biopsies
+   and 50 cancer biopsies from each of the five ISUP grade groups.
 
 Building your own
 -----------------

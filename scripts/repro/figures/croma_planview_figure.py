@@ -22,6 +22,7 @@ Encoding
                  adjacent family hues whose normal-vision separation sits just under
                  the categorical floor. The outline is the secondary encoding that
                  keeps them separable without departing from the house palette.
+- ``marker``   : the median slide radius on the ray for the median slide CRoMa.
 - ``dashed``   : the ``d_SO = d_OS`` diagonal, i.e. ``CRoMa = 0``.
 
 Why the distances are recomputed here
@@ -158,7 +159,8 @@ def typed_distance_frame(
         delta = np.nanmax(np.abs(croma - published))
         assert delta < 1e-3, f"{model}: recomputed CRoMa drifts from the run by {delta:.2e}"
 
-        frames.append(pd.DataFrame({"model": model, "d_so": d_so, "d_os": d_os, "croma": croma}))
+        # Use the benchmark margins for the markers so their directions match Table S36.
+        frames.append(pd.DataFrame({"model": model, "d_so": d_so, "d_os": d_os, "croma": published}))
 
     return pd.concat(frames, ignore_index=True).dropna(subset=["d_so", "d_os"])
 
@@ -249,12 +251,17 @@ def render(frame: pd.DataFrame, out_path: Path) -> Path:
         zorder=2, solid_capstyle="butt",
     )
 
+    summaries = median_radii(frame).set_index("model")
     for model in MODELS:
         g = frame[frame.model == model]
         color = plotstyle.color_for_model(model)
         ax.scatter(g.d_so, g.d_os, s=1.8, c=color, alpha=0.18, lw=0, zorder=3, rasterized=True)
         _density_outline(ax, g.d_so.to_numpy(), g.d_os.to_numpy(), color=color)
-        mx, my = float(g.d_so.median()), float(g.d_os.median())
+        summary = summaries.loc[model]
+        # CRoMa = tan(theta - pi/4) in the original distance plane.
+        theta = np.pi / 4 + np.arctan(summary.median_croma)
+        mx = summary.median_radius * np.cos(theta)
+        my = summary.median_radius * np.sin(theta)
         if model in MARGIN_DROP_MODELS:
             _margin_drop(ax, mx, my, color=color)
         ax.scatter([mx], [my], s=24, c=color, edgecolor="white", lw=0.7, zorder=5)

@@ -6,7 +6,7 @@ curated facts in ``acquisition.csv`` to the counted cohorts; this script only la
 out. A curated "not documented" prints as n.d.; a column that does not apply (a slide-level
 benchmark's tiles and tile size) as a dash.
 
-The caption's TCGA sentence is phrased from the barcodes and quotes their counts through
+A source comment records TCGA barcode provenance and quotes the counts through
 the ``\<prefix>Barcode*`` macros ``generate_paper_values.py`` emits from the same function.
 
 Usage:
@@ -107,25 +107,21 @@ def _tcga_sentence(prefix: str, name: str, b: acq.Barcodes) -> str:
     return f"On {name}, {dx} diagnostic (DX) slides, {patients}, and {types}{tail}."
 
 
-def _caption(rows: list[acq.Row], barcodes: dict[str, acq.Barcodes]) -> str:
+def _caption(rows: list[acq.Row]) -> str:
     cites = list(dict.fromkeys(c for row in rows for c in row.cite))
-    tcga = " ".join(
-        _tcga_sentence(prefix, acq.display_name(prefix), b) for prefix, b in barcodes.items()
-    )
     return (
         r"\textbf{Acquisition details per benchmark and centre.} Scanner, resolution (mpp, "
-        r"microns per pixel) and magnification are those stated by the publications that "
-        rf"release each dataset~\cite{{{','.join(cites)}}}; {ND}, not documented there. The "
-        r"resolution is the tiles' on the tile-level benchmarks and the scan's on PCaBiop, "
-        r"whose slide encoders tile each slide at their own resolution, so its tile size "
-        rf"and tile count do not apply ({NA}). Tile size is read from the tile images, one per "
-        r"slide. Slides, patients and tiles count the rows each role evaluates: the "
-        r"representation cohort is scored by \code{RI}, \code{MaRI} and \code{CRoMa}; the "
-        r"in-domain (ID) probe pool trains and tests the confounder-biased probes, and the "
-        r"out-of-domain (OOD) probe pool is only tested on (Supplementary "
-        r"Table~\ref{tab:split-schedule}). A centre whose roles use the same slides and "
-        r"tiles takes one row. Patients are counted where slide names identify them, from "
-        r"TCGA barcodes and PAR file names. " + tcga
+        r"microns per pixel) and magnification come from the original dataset "
+        rf"publications~\cite{{{','.join(cites)}}}. An entry of {ND} means "
+        r"that the publication did not report the value. The resolution is the tiles' on the "
+        r"tile-level benchmarks and the scan's on PCaBiop, whose slide encoders tile each slide "
+        rf"at their own resolution, so its tile size and tile count do not apply ({NA}). The "
+        r"counts of slides, patients and tiles are given separately for each role. We scored "
+        r"the representation cohort with \code{RI}, \code{MaRI} and \code{CRoMa}. We trained "
+        r"and tested the confounder-biased probes on the in-domain (ID) pool and used the "
+        r"out-of-domain (OOD) pool only for testing (Supplementary "
+        r"Table~\ref{tab:split-schedule}). A centre whose roles use the same slides and tiles "
+        r"takes one row."
     )
 
 
@@ -154,7 +150,8 @@ def build(rows: list[acq.Row], barcodes: dict[str, acq.Barcodes], label: str = L
         notes = " ".join(rf"$^{{{letter}}}${_tex(note)}" for note, letter in letters.items())
         lines += ["", r"\vspace{3pt}", rf"\parbox{{\linewidth}}{{\scriptsize {notes}}}"]
     lines += [
-        rf"\caption{{{_caption(rows, barcodes)}}}",
+        *(f"% {_tcga_sentence(prefix, acq.display_name(prefix), b)}" for prefix, b in barcodes.items()),
+        rf"\caption{{{_caption(rows)}}}",
         rf"\label{{{label}}}",
     ]
     # Landscape: too wide for the portrait text block at \scriptsize.

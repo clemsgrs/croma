@@ -554,11 +554,14 @@ def test_the_cross_benchmark_rank_frontier_is_reported_per_variant():
     assert _row(lines, "Mean rank", 1)[5] == "R, Q"
 
 
-def test_the_sensitivity_caption_says_dropping_moves_no_remaining_score():
+def test_the_sensitivity_caption_defines_which_encoders_are_retained():
     tex = "\n".join(_render_sensitivity())
 
     assert r"\label{tab:drop-exposed}" in tex
-    assert "does not change any remaining encoder's score" in tex
+    assert (
+        r"\emph{Drop exposed} retains encoders with no documented use of the scored dataset "
+        "during pretraining or fine-tuning, including those with incomplete disclosures."
+    ) in tex
     assert "% input output/x.csv sha256=cd34" in tex
 
 

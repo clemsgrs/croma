@@ -22,157 +22,6 @@ for _p in (STUDIES, STUDIES / "apd"):
         sys.path.insert(0, str(_p))
 
 import sample_shortcut as ss  # noqa: E402
-import tile_colour  # noqa: E402
-
-RED, BLUE, WHITE = (255, 0, 0), (0, 0, 255), (255, 255, 255)
-
-
-def _tile(*colours, size: int = 8) -> np.ndarray:
-    """A ``size`` x ``size`` RGB tile made of equal horizontal bands of ``colours``."""
-    bands = np.array_split(np.arange(size), len(colours))
-    tile = np.zeros((size, size, 3), dtype=np.uint8)
-    for rows, colour in zip(bands, colours):
-        tile[rows] = colour
-    return tile
-
-
-class TestTileColour:
-    def test_cielab_reproduces_reference_srgb_colours(self):
-        lab = tile_colour.srgb_to_lab(np.array([[RED, BLUE, WHITE, (128, 128, 128)]]))[0]
-
-        # Reference CIELAB (D65) values of the sRGB primaries, white and mid-grey.
-        np.testing.assert_allclose(lab[0], [53.2408, 80.0925, 67.2032], atol=2e-3)
-        np.testing.assert_allclose(lab[1], [32.2970, 79.1875, -107.8602], atol=2e-3)
-        np.testing.assert_allclose(lab[2], [100.0, 0.0, 0.0], atol=1e-2)
-        np.testing.assert_allclose(lab[3], [53.5850, 0.0, 0.0], atol=1e-2)
-
-    def test_statistics_are_taken_over_the_tissue_and_skip_white_background(self):
-        stats = tile_colour.colour_statistics(_tile(WHITE, RED))
-
-        assert stats["tissue_fraction"] == pytest.approx(0.5)
-        assert not stats["tissue_fallback"]
-        # Optical density -log10((I + 1) / 256): 0 for a saturated channel, log10(256) for 0.
-        assert stats["od_r_mean"] == pytest.approx(0.0)
-        assert stats["od_g_mean"] == pytest.approx(2.40824, abs=1e-5)
-        assert stats["od_b_sd"] == pytest.approx(0.0)
-        assert stats["lab_l_mean"] == pytest.approx(53.2408, abs=2e-3)
-        assert stats["lab_a_mean"] == pytest.approx(80.0925, abs=2e-3)
-        assert stats["lab_l_sd"] == pytest.approx(0.0, abs=1e-9)
-
-    def test_spread_is_the_population_standard_deviation_over_tissue_pixels(self):
-        stats = tile_colour.colour_statistics(_tile(RED, BLUE))
-
-        assert stats["tissue_fraction"] == pytest.approx(1.0)
-        assert stats["lab_l_sd"] == pytest.approx((53.2408 - 32.2970) / 2, abs=2e-3)
-        assert stats["od_r_sd"] == pytest.approx(2.40824 / 2, abs=1e-5)
-
-    def test_a_tile_without_tissue_falls_back_to_every_pixel_and_says_so(self):
-        stats = tile_colour.colour_statistics(_tile(WHITE))
-
-        assert stats["tissue_fraction"] == 0.0
-        assert stats["tissue_fallback"]
-        assert stats["lab_l_mean"] == pytest.approx(100.0, abs=1e-2)
-
-    def test_names_twelve_colour_features(self):
-        assert len(tile_colour.FEATURES) == 12
-        assert set(tile_colour.FEATURES) <= set(tile_colour.colour_statistics(_tile(RED)))
-
-
-class TestCohortColourStats:
-    def _images(self, tmp_path):
-        from PIL import Image
-
-        paths = []
-        for i, colours in enumerate([(WHITE, RED), (RED, BLUE), (WHITE,)]):
-            path = tmp_path / "tiles" / f"tile{i}.png"
-            path.parent.mkdir(exist_ok=True)
-            Image.fromarray(_tile(*colours)).save(path)
-            paths.append(str(path))
-        return [f"s{i}" for i in range(3)], paths
-
-    def test_one_row_per_tile_in_the_given_order(self, tmp_path):
-        ids, paths = self._images(tmp_path)
-
-        table = tile_colour.cohort_colour_stats(ids, paths, tmp_path / "colour.csv")
-
-        assert table["sample_id"].tolist() == ids
-        assert table["tissue_fraction"].tolist() == pytest.approx([0.5, 1.0, 0.0])
-        assert table["tissue_fallback"].tolist() == [False, False, True]
-        assert table.loc[1, "lab_l_sd"] == pytest.approx((53.2408 - 32.2970) / 2, abs=2e-3)
-        assert table["image_sha256"].str.len().tolist() == [64, 64, 64]
-
-    def test_a_second_call_reads_the_cache_without_opening_an_image(self, tmp_path):
-        ids, paths = self._images(tmp_path)
-        first = tile_colour.cohort_colour_stats(ids, paths, tmp_path / "colour.csv")
-        for path in paths:
-            Path(path).unlink()
-
-        again = tile_colour.cohort_colour_stats(ids, paths, tmp_path / "colour.csv")
-
-        assert again.equals(first)
-
-    def test_a_different_tile_list_is_not_served_from_the_cache(self, tmp_path):
-        ids, paths = self._images(tmp_path)
-        tile_colour.cohort_colour_stats(ids, paths, tmp_path / "colour.csv")
-
-        table = tile_colour.cohort_colour_stats(ids[:2], paths[:2], tmp_path / "colour.csv")
-
-        assert table["sample_id"].tolist() == ids[:2]
-
-    def test_a_cache_edited_after_it_was_written_is_recomputed(self, tmp_path):
-        ids, paths = self._images(tmp_path)
-        cache = tmp_path / "colour.csv"
-        first = tile_colour.cohort_colour_stats(ids, paths, cache)
-        cache.write_text(cache.read_text().replace("0.5", "0.25", 1))
-
-        again = tile_colour.cohort_colour_stats(ids, paths, cache)
-
-        assert again.equals(first)
-
-
-def _slides(n_slides: int, per_slide: int, centres):
-    slides = np.repeat(np.arange(n_slides), per_slide)
-    return slides, np.asarray(centres)[slides % len(centres)]
-
-
-class TestColourCentreClassifier:
-    def test_colour_that_shifts_with_the_centre_is_recognised(self):
-        rng = np.random.default_rng(0)
-        slides, centres = _slides(20, 10, ["X", "Y", "Z"])
-        shift = {"X": 0.0, "Y": 8.0, "Z": 16.0}
-        features = (
-            rng.normal(size=(slides.size, 12))
-            + np.array([shift[c] for c in centres])[:, None] * np.r_[1.0, np.zeros(11)]
-        )
-
-        result = tile_colour.colour_centre_classifier(features, centres, slides, seed=0)
-
-        assert result.balanced_accuracy > 0.9
-        assert np.median(result.confidence) > 0.8
-        assert result.confidence.shape == (slides.size,)
-
-    def test_no_slide_is_scored_by_a_model_that_saw_it(self):
-        rng = np.random.default_rng(1)
-        slides, centres = _slides(20, 10, ["X", "Y"])
-        # Every slide has its own colour, the centres none: twelve dimensions are enough to
-        # memorise twenty slide signatures, so only slide-grouped folds keep this at chance.
-        signature = rng.normal(size=(20, 12))[slides]
-        features = signature + 0.05 * rng.normal(size=signature.shape)
-
-        result = tile_colour.colour_centre_classifier(features, centres, slides, seed=0)
-
-        assert all(len(set(result.folds[slides == s])) == 1 for s in range(20))
-        assert result.balanced_accuracy < 0.75
-
-    def test_is_deterministic_given_the_seed(self):
-        rng = np.random.default_rng(2)
-        slides, centres = _slides(20, 5, ["X", "Y"])
-        features = rng.normal(size=(slides.size, 12))
-
-        first = tile_colour.colour_centre_classifier(features, centres, slides, seed=0)
-        again = tile_colour.colour_centre_classifier(features, centres, slides, seed=0)
-
-        np.testing.assert_array_equal(first.confidence, again.confidence)
 
 
 def _unit(degrees: float) -> list[float]:
@@ -400,26 +249,6 @@ class TestAnalyseEncoder:
         assert frame.loc["t3", "purity"] == pytest.approx(0.0)
         assert frame.loc["t3", "croma_m5"] == pytest.approx(0.0)
         assert summary["n_flipped"] == 1 and not summary["evaluable"]
-
-    def test_colour_confidence_is_attached_by_record_row(self):
-        _, features, _, _, _ = _toy()
-        confidence = np.linspace(0.1, 0.7, len(TOY))
-
-        frame, summary = ss.analyse_encoder(
-            _toy_record(),
-            _toy_per_sample(),
-            features,
-            k=2,
-            m=1,
-            colour_confidence=confidence,
-            n_boot=10,
-            seed=0,
-        )
-        frame = frame.set_index("sample_id")
-
-        assert frame.loc["t4", "colour_confidence"] == pytest.approx(0.5)
-        assert frame.loc["t4", "colour_stratum"] == "b | X | q1"  # alone in its cell
-        assert "auroc_colour" in summary
 
 
 class TestAlignRows:
@@ -668,47 +497,26 @@ class TestEncoderSummary:
 
     def test_a_balanced_probe_wrong_on_every_row_gives_a_row_with_no_auroc(self):
         frame = _encoder_frame().assign(e0=0.5, flipped=False)
-        frame["colour_confidence"] = np.random.default_rng(1).uniform(size=len(frame))
-        frame["colour_stratum"] = frame["cell"]
 
         summary = ss.encoder_summary(frame, n_boot=20, seed=0)
 
         assert summary["n_held_out"] == len(frame)
         assert summary["n_balanced_right"] == 0 and summary["n_flipped"] == 0
         assert not summary["evaluable"]
-        for name in ("croma", "bio", "purity", "colour", "croma_given_colour"):
+        for name in ("croma", "bio", "purity"):
             assert np.isnan(summary[f"auroc_{name}"])
         assert np.isnan(summary["diff_croma_bio"]) and np.isnan(summary["diff_croma_purity"])
 
-    def test_colour_predictors_when_the_cohort_has_colour(self):
-        frame = _encoder_frame()
-        frame["colour_confidence"] = np.where(frame["flipped"], 0.9, 0.4)
-        frame["colour_stratum"] = frame["cell"]
+    def test_legacy_sample_columns_do_not_change_reported_predictors(self):
+        frame = _encoder_frame().assign(colour_confidence=0.5, colour_stratum="legacy")
 
         summary = ss.encoder_summary(frame, n_boot=20, seed=0)
 
-        assert summary["auroc_colour"] == 1.0
-        assert summary["auroc_croma_given_colour"] == 1.0
-        assert summary["rho_croma_colour"] < 0
-        assert "auroc_colour" not in ss.encoder_summary(_encoder_frame(), n_boot=20, seed=0)
-
-
-class TestColourStrata:
-    def test_splits_each_cell_into_equal_colour_confidence_quintiles(self):
-        confidence = np.r_[np.linspace(0.9, 0.0, 10), np.linspace(0.0, 0.45, 10)]
-        cells = np.array(["a"] * 10 + ["b"] * 10)
-
-        strata = ss.colour_strata(confidence, cells)
-
-        assert strata[:10].tolist() == [
-            f"a | q{q}" for q in (5, 5, 4, 4, 3, 3, 2, 2, 1, 1)
-        ]  # quintiles are within the cell, whatever the other cell's confidences
-        assert strata[10:].tolist() == [f"b | q{q}" for q in (1, 1, 2, 2, 3, 3, 4, 4, 5, 5)]
-
-    def test_ties_are_broken_by_row_order_so_strata_stay_equal_sized(self):
-        strata = ss.colour_strata(np.full(10, 0.5), np.array(["a"] * 10))
-
-        assert strata.tolist() == [f"a | q{q}" for q in (1, 1, 2, 2, 3, 3, 4, 4, 5, 5)]
+        points = {
+            key for key in summary if key.startswith("auroc_") and not key.endswith(("_lo", "_hi"))
+        }
+        assert points == {"auroc_croma", "auroc_bio", "auroc_purity"}
+        assert "rho_croma_colour" not in summary
 
 
 def pd_concat(frames):

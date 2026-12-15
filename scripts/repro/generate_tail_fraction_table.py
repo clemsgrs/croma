@@ -33,8 +33,9 @@ def rank_correlations(margins: dict[str, np.ndarray]) -> tuple[float, float, flo
     return values
 
 
-def build(root: Path) -> str:
-    rows = []
+def benchmark_rank_correlations(root: Path) -> dict[str, tuple[float, float, float]]:
+    """The three rank correlations of each tile benchmark, keyed by its short name."""
+    correlations = {}
     roster = None
     for prefix in BENCHMARKS:
         entry = by_prefix(prefix)
@@ -49,8 +50,26 @@ def build(root: Path) -> str:
         for model in models.itertuples():
             path = metrics.parent / "sample_distributions" / Path(model.croma_samples_path).name
             margins[model.model] = croma_as_margin(pd.Series(np.load(path))).to_numpy()
-        values = " & ".join(f"${value:.3f}$" for value in rank_correlations(margins))
-        rows.append(f"{entry.short_name:<12} & {values} " + r"\\")
+        correlations[entry.short_name] = rank_correlations(margins)
+    return correlations
+
+
+def adjacent_floor(correlations: dict[str, tuple[float, float, float]]) -> float:
+    """Lowest agreement of the 10% ranking with either neighbouring fraction."""
+    return min(min(low, high) for low, high, _ in correlations.values())
+
+
+def macros(root: Path = ROOT) -> list[str]:
+    """The floor the Methods and the supplement quote for the default tail fraction."""
+    floor = adjacent_floor(benchmark_rank_correlations(root))
+    return [rf"\newcommand{{\AlphaStabilityMinAdjacentRho}}{{${floor:.3f}$}}"]
+
+
+def build(root: Path) -> str:
+    rows = []
+    for name, correlations in benchmark_rank_correlations(root).items():
+        values = " & ".join(f"${value:.3f}$" for value in correlations)
+        rows.append(f"{name:<12} & {values} " + r"\\")
     slide_count = pd.read_csv(root / by_prefix("Panda").metrics_rel)["model"].nunique()
     slide_count_text = "five" if slide_count == 5 else str(slide_count)
     return "\n".join([

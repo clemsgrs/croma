@@ -72,6 +72,15 @@ REFERENCE_LINE_COLOR = "#6b7280"
 PANEL_FACE_COLOR = "#ffffff"
 FRAGILE_SHADE_COLOR = "#f3e3d2"
 
+# The sign of a per-sample CRoMa margin: one diverging pair, red on the confounder-dominant
+# side (CRoMa <= 0) and blue on the biology-dominant side (CRoMa > 0). Each pole has an ink
+# (lines, bars, markers) and a pale fill (areas); the two inks stay distinguishable under
+# every common colour-vision deficiency on a white page.
+CROMA_NEGATIVE_COLOR = "#c4473a"
+CROMA_NEGATIVE_FILL = "#f3cdc6"
+CROMA_POSITIVE_COLOR = "#2c6e9e"
+CROMA_POSITIVE_FILL = "#c9dced"
+
 # Guide-to-the-eye trend fits. Dotted and faint so they never compete with the dashed
 # reference geometry (which marks exact, meaningful values) or with the data points.
 TREND_LINE_COLOR = "#5b6b7b"

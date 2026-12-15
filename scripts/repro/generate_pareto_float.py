@@ -45,7 +45,7 @@ def _exposure_sentence(entry, exposed: frozenset[str]) -> str:
             rf"$\dagger$ marks the {len(exposed)} RudolfV-2 encoders with possible "
             r"institutional/source-domain overlap: their disclosed training corpus includes "
             r"Charit\'e, and the scored CHA cohort is from Charit\'e. Exact patient or slide "
-            r"overlap is unknown; the marker does not establish leakage."
+            r"overlap is unknown."
         )
     raise CaptionClaimError(
         f"no exposure sentence for {entry.benchmark}; the figure marks a set the caption cannot "
@@ -79,8 +79,8 @@ def _exposure_clause(entry, dist) -> str:
 
 #: The fill both per-benchmark panels draw (``croma_pareto_figure._bio_accuracy``).
 _FILL_SENTENCE = (
-    r"Point fill encodes biological $k$-NN balanced accuracy on this benchmark (darker = higher;"
-    r" colour bar)."
+    r"Darker points indicate higher biological $k$-NN balanced accuracy on this benchmark"
+    r" (see colour bar)."
 )
 
 
@@ -149,7 +149,7 @@ def build_supp_figure(entry, dist) -> str:
     n_models = rf"\{entry.prefix}RankedNModels{{}}"
     parts = [
         rf"\caption{{\textbf{{Median and lower-tail \code{{CRoMa}} on {entry.short_name}.}}",
-        rf"Pooled median \code{{CRoMa}} against worst-decile mean $\mcode{{LTM}}_{{10}}$ for the {n_models}",
+        rf"Median \code{{CRoMa}} is plotted against worst-decile mean $\mcode{{LTM}}_{{10}}$ for the {n_models}",
         r"pathology encoders. Higher values are preferable on both axes. Ringed points form the",
         r"upper-right Pareto frontier, while shaded points are dominated on both axes.",
         _FILL_SENTENCE,

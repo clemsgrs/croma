@@ -369,9 +369,9 @@ _MATRIX_NOTES = (
     r"supplies Camelyon, and PANDA and PAR supply the in-domain and out-of-domain PCaBiop cohorts. "
     r"A dataset used during pretraining or fine-tuning is \textbf{exposed}. We record "
     r"\emph{not exposed} when disclosures rule out its use at every applicable stage and "
-    r"\emph{undisclosed} when exposure remains unresolved. Mascaret and Phaet inherited TCGA "
-    r"exposure from their parents. Their parent corpora excluded Camelyon, and the fine-tuning "
-    r"authors excluded all five Camelyon centres~\cite{filiot2026robustifying}. Fine-tuning "
+    r"\emph{undisclosed} when exposure remains unresolved. The original encoders for Mascaret and Phaet were "
+    r"pretrained on TCGA data. Their pretraining datasets excluded Camelyon, and the authors also "
+    r"excluded all five Camelyon centres during fine-tuning~\cite{filiot2026robustifying}. Fine-tuning "
     r"exposure to PANDA, PAR and the scored Tolkach-ESCA cohorts is undisclosed for both. "
     r"\emph{Shared institution} identifies training data from an institution contributing to the "
     r"benchmark. Counts exclude the natural-image control."
@@ -645,33 +645,41 @@ def _rank_rows(ranks: tuple[RankVariant, ...]) -> list[str]:
 def _sensitivity_caption(blocks: list[BenchmarkSensitivity]) -> str:
     from _paper_tables import CROMA_HEADLINE_M
 
-    unchanged = [b.name for b in blocks if b.variants[1].unchanged]
+    detailed = any(v.name == "disclosed-unexposed" for b in blocks for v in b.variants)
+    small_panels = any(len(v.kept) <= EXACT_PERMUTATION_MAX_N for b in blocks for v in b.variants)
     parts = [
         r"\caption{\textbf{Headline associations and frontiers without the exposed encoders.}",
-        r"\emph{All ranked} includes all ranked pathology encoders. \emph{Drop exposed} excludes",
-        r"encoders with documented use of the scored dataset during pretraining or fine-tuning.",
-        r"\emph{Disclosed, not exposed} retains only encoders for which disclosures rule out use",
-        r"at every applicable stage (Table~\ref{tab:exposure-matrix}).",
+        r"\emph{All ranked} includes all ranked pathology encoders. \emph{Drop exposed} retains",
+        r"encoders with no documented use of the scored dataset during pretraining or fine-tuning,",
+        r"including those with incomplete disclosures.",
+    ]
+    if detailed:
+        parts.append(
+            r"\emph{Disclosed, not exposed} retains only encoders for which disclosures rule out "
+            r"use at every applicable stage (Table~\ref{tab:exposure-matrix})."
+        )
+    parts += [
         r"$\rho_{\mathrm{ID}}$ and $\rho_{\mathrm{OOD}}$ are Spearman correlations of",
         rf"median $\mcode{{CRoMa}}(m{{=}}{CROMA_HEADLINE_M})$ with nIPD$_{{\mathrm{{ID}}}}$ and",
         rf"nIPD$_{{\mathrm{{OOD}}}}$, with a {round(_INFERENCE['level'] * 100)}\% encoder-bootstrap",
-        rf"percentile interval ({_INFERENCE['n_boot']:,} resamples) and a two-sided permutation",
-        rf"$p$, exact over all $n!$ orderings for $n \le {EXACT_PERMUTATION_MAX_N}$ and from",
-        rf"{_INFERENCE['n_permutations']:,} seeded permutations otherwise. The frontier is the",
-        r"median--$\mcode{LTM}_{10}$",
-        r"Pareto frontier the Pareto figures ring, in staircase order; the top three are by median",
-        r"\code{CRoMa}. The mean-rank rows re-rank the encoders kept on all three benchmarks and give",
-        r"the cross-benchmark mean-rank frontier: \emph{Drop exposed} removes the encoders exposed on",
-        r"any of the three, \emph{Disclosed, not exposed} keeps those not exposed on any. Dropping",
-        r"encoders does not change any remaining encoder's score; only the correlations, ranks and",
-        r"frontiers are recomputed.",
+        rf"percentile interval ({_INFERENCE['n_boot']:,} resamples) and a two-sided permutation $p$,",
     ]
-    if unchanged:
-        names = " and ".join(unchanged)
-        parts.append(
-            rf"For {names}, no encoder has documented training exposure to the scored cohorts.",
-        )
-    parts.append(r"Shared institutions are reported separately (Table~\ref{tab:exposure-matrix}).}")
+    draws = f"{_INFERENCE['n_permutations']:,} seeded permutations"
+    if small_panels:
+        parts.append(rf"exact over all $n!$ orderings for $n \le {EXACT_PERMUTATION_MAX_N}$ and from {draws} otherwise.")
+    else:
+        parts.append(f"estimated from {draws}.")
+    parts.append(
+        r"The frontier is the median--$\mcode{LTM}_{10}$ Pareto frontier the Pareto figures ring, "
+        r"in staircase order."
+    )
+    if detailed:
+        parts.append(r"The top three are by median \code{CRoMa}.")
+        parts.append(r"\emph{Disclosed, not exposed} keeps those not exposed on any.")
+    parts.append(
+        r"The mean-rank rows re-rank the encoders kept on all three benchmarks and give "
+        r"the cross-benchmark mean-rank frontier.}"
+    )
     return " ".join(parts)
 
 
