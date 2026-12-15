@@ -116,11 +116,9 @@ def test_main_isup_grid_counts_each_biopsy_once_across_repeated_grade_pairs():
     import dataset_cardinality as cardinality
 
     spec = _spec("ISUP grading")
-    single = _manifest({
-        (str(g), provider): (2, 1)
-        for g in range(6)
-        for provider in ("karolinska", "radboud")
-    })
+    single = _manifest(
+        {(str(g), provider): (2, 1) for g in range(6) for provider in ("karolinska", "radboud")}
+    )
     repeated = pd.concat([single.assign(subset="q1"), single.assign(subset="q2")])
 
     grading = cardinality.card(spec, repeated)

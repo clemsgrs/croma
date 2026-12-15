@@ -218,7 +218,10 @@ def test_each_panel_is_a_float_of_its_own_so_none_is_taller_than_the_page(
 
     assert all(f.lstrip().startswith(r"\begin{table}[!htbp]") for f in (a, b, c))
     assert r"\emph{(a) Cohorts and replicates}" in a and r"\label{tab:split-schedule}" in a
-    assert "Every test set is scored by balanced accuracy." in a and "PathoROB defines no schedule" in a
+    assert (
+        "Every test set is scored by balanced accuracy." in a
+        and "PathoROB defines no schedule" in a
+    )
     assert r"\ref{tab:split-schedule-splits}" in a and r"\ref{tab:split-schedule-sweeps}" in a
     assert r"\emph{(b) Splits}" in b and r"\label{tab:split-schedule-splits}" in b
     assert r"\emph{(c) Reduced-tile sweeps}" in c and r"\label{tab:split-schedule-sweeps}" in c
@@ -292,7 +295,10 @@ def test_the_float_lists_the_reduced_tile_sweeps_the_records_ran(monkeypatch, ca
     # below one row (worked per split in the override tests above).
     assert _panel_c(tex) == [["Camelyon", "30", "840", "58--60"], ["", "3", "84", "4--6"]]
     caption = next(line for line in tex.splitlines() if line.startswith(r"\caption"))
-    assert r"\textbf{c,}" in caption and "retaining at least one tile wherever the full sweep had validation tiles." in caption
+    assert (
+        r"\textbf{c,}" in caption
+        and "retaining at least one tile wherever the full sweep had validation tiles." in caption
+    )
 
 
 def _caption_of(monkeypatch, made) -> str:

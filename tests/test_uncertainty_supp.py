@@ -250,7 +250,8 @@ def test_results_captions_point_to_their_benchmarks_uncertainty_table():
 
     clause = grt.uncertainty_clause(by_prefix("Tolkach"))
     assert r"Supplementary Table~\ref{tab:bootstrap-uncertainty-tolkach}" in clause
-    assert "rank" in clause
+    assert r"median, $F(0)$ and $\mcode{LTM}_{10}$" in clause
+    assert "rank" not in clause
     # prostate-shift-binary is not in the uncertainty study: no pointer, no dangling \ref.
     assert grt.uncertainty_clause(by_prefix("Prostate")) == ""
 

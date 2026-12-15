@@ -125,10 +125,7 @@ def make_study(root: Path, cohort: str = "camelyon", panel=PANEL) -> Path:
     study = root / basis.STUDY_REL / cohort
     study.mkdir(parents=True, exist_ok=True)
     encoders = pd.DataFrame(
-        [
-            _encoder_row(m, flipped=f, auroc=a, lo=lo, hi=hi)
-            for m, _croma, f, a, lo, hi in panel
-        ]
+        [_encoder_row(m, flipped=f, auroc=a, lo=lo, hi=hi) for m, _croma, f, a, lo, hi in panel]
     ).assign(cohort=cohort)
     encoders.to_csv(study / "encoders.csv", index=False)
     _samples([p[0] for p in panel], _tile_images(root)).to_csv(
@@ -332,7 +329,9 @@ class TestTables:
 
         figure = _float(_generator().build(tmp_path), "fig:margin-montage")
 
-        assert "On Camelyon, Beta (AUROC 0.70) had 3 flips among 11 tumor tiles from UMCU." in figure
+        assert (
+            "On Camelyon, Beta (AUROC 0.70) had 3 flips among 11 tumor tiles from UMCU." in figure
+        )
         assert "On TCGA-4x4, Beta" in figure
 
     def test_the_montage_caption_keeps_the_full_published_name(self, tmp_path):
