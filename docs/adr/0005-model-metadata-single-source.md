@@ -9,6 +9,20 @@ same source feeds the CRoMa-vs-scale figure and shared plot style. In/out-of-dis
 is derived from corpus or institutional provenance intersected with the benchmark domain rather
 than hand-kept.
 
+## Training-data exposure
+
+A dataset excluded from pretraining can still be used during fine-tuning.
+For each robustness fine-tune, assess exposure to each source dataset across
+both stages, including pretraining of the base encoder.
+
+- Use `exposed` if either stage used the dataset, even if the other stage is
+  undocumented. Record documented use in `corpus_domains`.
+- Use `not exposed` only if the pretraining data exclude the dataset and the
+  authors explicitly rule out its use during fine-tuning. Record each such
+  fine-tuning exclusion in `finetune_excluded_domains`.
+- Otherwise, use `undisclosed`. An empty `adaptation_data_source` alone cannot
+  establish that a dataset was excluded.
+
 ## Why
 
 The metadata previously existed only as a hand-authored LaTeX table, so it could not

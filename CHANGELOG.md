@@ -49,6 +49,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0.70 / 0.90 on PCaBiop. On PCaBiop, TITAN’s nIPD is −0.068 / −0.113 and
   Prov-GigaPath’s is −0.272 / −0.174.
 
+- The exposure matrix now counts data used during pretraining or fine-tuning
+  ([#255](https://github.com/clemsgrs/croma/issues/255)). For Mascaret and Phaet,
+  exposure to PANDA, PAR and Tolkach-ESCA changed from `not exposed` to
+  `undisclosed`. The number of tile encoders with undisclosed exposure rose
+  from 11 to 13 for each dataset. Analyses that exclude only encoders with
+  documented exposure retained the same encoders.
+
+  Requiring documented exclusion at every training stage reduced the
+  Tolkach-ESCA panel from 16 to 14 encoders. With the current nIPD definition,
+  Spearman’s ρ between median CRoMa and nIPD fell from 0.91 to 0.88 in domain
+  and from 0.90 to 0.87 out of domain. RudolfV-2-S replaced Mascaret alongside
+  Midnight-12k on the Pareto frontier. The three highest median CRoMa scores
+  were those of Midnight-12k, RudolfV-2-S and CONCH, in that order.
+
 - TITAN and Prov-GigaPath have new slide embeddings on PCaBiop and PCaBiop-ISUP, and every
   slide-level result that reads them is regenerated. Their published embeddings had
   extraction faults:
